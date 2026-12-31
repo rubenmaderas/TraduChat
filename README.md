@@ -791,8 +791,11 @@ traduces sin IA, y dónde cambiarlo.
 
 ```
 pip install lupa
-python -X utf8 -m unittest discover -s tests
+python -X utf8 -m unittest tests.test_packaging
 ```
+
+Para ejecutarlas todas, fichero a fichero, y para todo lo técnico (protocolo, versiones, cómo publicar una release,
+actualizador) consulta la [guía para desarrolladores](DESARROLLO.md).
 
 ## Aviso
 
