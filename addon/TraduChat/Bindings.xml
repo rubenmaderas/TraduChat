@@ -1,0 +1,14 @@
+<Bindings>
+    <Binding name="TRADUCHAT_LAST" header="TRADUCHAT">
+        if TraduChat and TraduChat.Last then TraduChat.Last() end
+    </Binding>
+    <Binding name="TRADUCHAT_TYPED">
+        if TraduChat and TraduChat.TranslateTyped then TraduChat.TranslateTyped() end
+    </Binding>
+    <Binding name="TRADUCHAT_PAUSE">
+        if TraduChat and TraduChat.TogglePause then TraduChat.TogglePause() end
+    </Binding>
+    <Binding name="TRADUCHAT_MINI">
+        if TraduChat and TraduChat.ToggleMini then TraduChat.ToggleMini() end
+    </Binding>
+</Bindings>

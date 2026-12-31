@@ -1,0 +1,9 @@
+dist/
+build/
+__pycache__/
+*.pyc
+*.spec
+tmp_*
+COORDINACION.md
+.idea/
+.vscode/
