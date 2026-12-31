@@ -526,7 +526,12 @@ class AddonLanguage(unittest.TestCase):
         game.command("TRADUCHAT", "xx hola")
         game.command("TRADUCHAT", "r hola")
         game.command("TRADUCHAT", "test")
+        for voice in ("", "on", "canal comercio on", "canal banda off", "canal x", "velocidad 120", "velocidad 9",
+                      "volumen 50", "volumen x", "quien off", "quien on", "probar", "callar", "off", "otro"):
+            game.command("TRADUCHAT", "voz " + voice)
+        game.lua.execute("TraduChat.hello.app = '1.11.1'; TraduChat.Voice.warned = false; TraduChat.Voice.Test()")
         game.update(8)
+        game.lua.eval("function() TraduChat.Options.panel7.scripts.OnShow(TraduChat.Options.panel7) end")()
         game.lua.eval("function() TraduChat.Options.panel.scripts.OnShow(TraduChat.Options.panel) end")()
         game.lua.eval("function() TraduChat.Options.panel2.scripts.OnShow(TraduChat.Options.panel2) end")()
         game.lua.eval("function() TraduChat.Options.panel3.scripts.OnShow(TraduChat.Options.panel3) end")()
@@ -561,7 +566,7 @@ class AddonLanguage(unittest.TestCase):
             local c = TraduChat.Options.controls
             for _, key in ipairs({ "tag", "mode", "ui", "style", "sample", "channel_trade", "phrasePack", "convo_say",
                     "view", "collapse", "sit_city_gloss", "sit_pvp_view", "aiService", "aiEngine",
-                    "look_tagPos", "look_badge", "look_size", "look_theme" }) do
+                    "look_tagPos", "look_badge", "look_size", "look_theme", "voice_esVoice", "voice_enVoice" }) do
                 pickEvery(c[key])
             end
             c.chatSettings:Click()
@@ -611,7 +616,7 @@ class AddonLanguage(unittest.TestCase):
             keys.add(match.group(1).replace('\\"', '"').replace("\\\\", "\\"))
             self.assertNotEqual(match.group(2), "", match.group(1))
         self.assertGreater(len(keys), 200)
-        for name in ("TraduChat.lua", "Opciones.lua", "Frases.lua", "Minimapa.lua", "Asistente.lua", "Herramientas.lua", "Ventanas.lua"):
+        for name in ("TraduChat.lua", "Opciones.lua", "Frases.lua", "Minimapa.lua", "Asistente.lua", "Herramientas.lua", "Ventanas.lua", "Voz.lua"):
             with open(os.path.join(ROOT, "addon", "TraduChat", name), encoding="utf-8") as fh:
                 code = fh.read()
             for match in re.finditer(r'\bL\(\s*"((?:[^"\\]|\\.)*)"', code):

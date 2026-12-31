@@ -35,6 +35,8 @@ with open(os.path.join(ROOT, "addon", "TraduChat", "Asistente.lua"), encoding="u
     WIZARD = fh.read()
 with open(os.path.join(ROOT, "addon", "TraduChat", "Ventanas.lua"), encoding="utf-8") as fh:
     WINDOWS = fh.read()
+with open(os.path.join(ROOT, "addon", "TraduChat", "Voz.lua"), encoding="utf-8") as fh:
+    VOICE = fh.read()
 
 # Lo que el cliente ofrece para registrar el panel: Settings (moderno) o InterfaceOptions (3.3.5).
 OPTIONS_MOCK = r"""
@@ -376,7 +378,8 @@ end
 
 class Game:
     def __init__(self, ui_height=948.148, phys_h=1440, legacy=False, cell=None, stream=True, saved=None, options=False,
-                 locale="esES", char_saved=None, pre=None, toc=30300, offline=False, collapse="off", hello=False):
+                 locale="esES", char_saved=None, pre=None, toc=30300, offline=False, collapse="off", hello=False,
+                 voice=True):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         g = self.lua.globals()
         g["mock_ui_height"], g["mock_phys_h"], g["mock_legacy"], g["mock_lenient"] = ui_height, phys_h, legacy, options
@@ -391,6 +394,8 @@ class Game:
         self.lua.execute(FORMAT)
         self.lua.execute(OFFLINE)
         self.lua.execute(ADDON)
+        if voice:
+            self.lua.execute(VOICE)
         self.lua.execute(WINDOWS)
         self.lua.execute(MINIMAP)
         if options:

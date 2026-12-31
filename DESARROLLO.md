@@ -35,6 +35,7 @@ addon/TraduChat/            el addon (lo único que va a CurseForge)
   Formato.lua               plantillas ES -> jerga EN ("Busco herrería 255" -> "LF [Blacksmithing] 255 pst")
   Offline.lua               traducción EN->ES sin app de anuncios cortos (marcada con ≈)
   TraduChat.lua             núcleo: protocolo, chat, cola, idiomas, spam, políticas, /tc  (~4300 líneas)
+  Voz.lua                   lectura en voz alta: qué mensajes van a la app (T_SAY), /tc voz, atajos
   Ventanas.lua              ventanas flotantes comunes (posición, opacidad, tema)
   Opciones.lua              panel en Opciones > AddOns (Settings moderno o InterfaceOptions 3.3.5)
   Frases.lua · Herramientas.lua · Asistente.lua · Minimapa.lua
@@ -48,7 +49,8 @@ app/
   translate.py              proveedores, glosario, caché en memoria, motores IA (OpenAI-compatible)
   contexto.py               escenas (trade, lfg, raid…), reescrituras y terminología es-ES, prompt de IA
   memoria.py                cache.json y correcciones.json en %APPDATA%\TraduChat
-  ajustes.py                ventana de ajustes (tkinter) -> config.json
+  ajustes.py                ventana de ajustes (tkinter) -> config.json y voz.json
+  voz.py                    lectura en voz alta: limpieza del texto, cola, Piper/SAPI, descargas, Speaker
   tray.py                   icono junto al reloj (ctypes puro)
   autostart.py              arranque con Windows (HKCU\...\Run)
   addon_setup.py            busca instalaciones de WoW e instala/actualiza el addon (TraduChat.bak)
@@ -93,7 +95,7 @@ El addon pinta durante `DB.hold` (0,10 s, mínimo 2 fotogramas) una tira en la e
   | 6… | payload UTF-8 |
 
 - Tipos: `T_CHAT = 0` (feed del overlay), `T_CFG = 1` (órdenes), `T_TRANS = 2` (petición de traducción),
-  `T_ENTER = 3` (pulsa Intro).
+  `T_ENTER = 3` (pulsa Intro), `T_SAY = 4` (leer en voz alta, 1.12.0; las apps anteriores lo ignoran).
 - Separador de campos: `SEP = "\x1f"`.
 
 `bridge.py` captura una región de `48·16 × 9·16+4` px de la ventana de WoW (DPI-aware), mide la celda, valida
@@ -126,6 +128,31 @@ id SEP idioma SEP modo SEP tipo[:escena[:motor]] SEP texto
 | `fix SEP original SEP traducción SEP corregida` · `fixes SEP clear` | correcciones para la IA |
 | `term SEP término SEP significado` · `termdel SEP término` | jerga propia |
 | `update` | busca e instala una versión nueva de la app |
+| `voz SEP on SEP 0\|1` · `voz SEP probar SEP es` · `voz SEP callar SEP` | voz: encender/apagar, frase de ejemplo, callar y vaciar la cola |
+| `voz SEP velocidad SEP 1.2` · `voz SEP volumen SEP 80` · `voz SEP voz SEP es=es_ES-sharvard-medium:1` | voz: ajustes (se guardan en voz.json; velocidad con punto, 0.5–2) |
+
+### 3.3b Leer en voz alta (`T_SAY`, 1.12.0)
+
+```
+idioma SEP modo SEP canal SEP quién SEP texto
+```
+
+- `modo`: `o` (leer tal cual en `idioma`) | `t` | `t:ia` | `t:normal` (la app lo traduce a `idioma` y lo lee).
+- `canal`: `whisper, party, raid, raidwarning, bg, guild, officer, say, yell, channel`; da prioridad en la cola
+  (`raidwarning` y `whisper` primero). `quién` va vacío si el jugador quitó «Decir quién habla».
+- El addon (`Voz.lua`, llamado desde `Tag` una vez por mensaje) solo manda lo de los canales elegidos, nunca lo
+  propio, el spam, los repetidos ni lo de jugadores en «nunca», y deja como mucho 4 `T_SAY` en su cola. Los
+  `T_CFG voz` van delante y sustituyen al de la misma clave que esperaba; `callar` y `on 0` tiran los `T_SAY`
+  pendientes.
+- La voz **no** usa la caja del chat: la traducción para leer la pide la app a su traductor, así que nunca
+  bloquea teclas ni espera a salir de combate.
+- App (`voz.Speaker`): `clean_text` (códigos, enlaces, iconos de banda, risas, abreviaturas; máx. 220 letras),
+  cola de 3 con prioridad, Piper (`piper.exe` en `%APPDATA%\TraduChat\voz`, un proceso por voz y velocidad que
+  se libera a los 5 min) o SAPI de Windows mientras se descarga la voz. Descargas con tamaño y SHA-256 fijados
+  en `voz.RUNTIME` y `voz._VOICES`; para añadir una voz, añade su entrada (sumas de piper-voices v1.0.0) en
+  `_VOICES` y `CHOICES`, y la misma opción en `Voz.voices` del addon (hay una prueba que lo comprueba).
+- La ventana de ajustes escribe `voz.json` (el `Speaker` lo relee si cambia) y su «Probar voz» nunca descarga:
+  sin la voz natural instalada usa la de Windows, para no pisarse con una descarga de la app.
 
 ### 3.4 Vuelta (app → juego)
 
@@ -182,6 +209,8 @@ Antes de traducir: `expand_jargon` (glosario EN), `contexto.rewrite` (reformula 
 | `estado.json` | carpetas de WoW conocidas (`dirs`), `auto_update` (por defecto `true`), `told_version` |
 | `cache.json` | traducciones de Comercio y Buscar grupo (máx. 2000) |
 | `correcciones.json` | correcciones y términos propios |
+| `voz.json` | `on, engine (auto\|windows), speed, volume, voices{idioma: opción}` |
+| `voz\` | `piper\piper.exe` y las voces `*.onnx` + `*.onnx.json` descargadas |
 
 `TRADUCHAT_CONFIG` (variable de entorno) cambia la ruta de `config.json` — útil en pruebas.
 
@@ -361,6 +390,8 @@ Necesita `ELEVENLABS_API_KEY` como variable de entorno de usuario. En PowerShell
 - **Idioma**: código, comentarios, mensajes y textos de UI en **español**. Inglés solo vía `Locale.lua`.
 - Lua: compatible con **Lua 5.1 y la API de 3.3.5** (sin `C_Timer`, `SetColorTexture` con *fallback*, etc.). Toda
   API moderna se comprueba antes de usarla. Ficheros UTF-8 **sin BOM**, finales de línea **CRLF**.
+- `TraduChat.lua` está en el **límite de Lua 5.1: 200 variables `local` en el cuerpo principal**. No añadas más
+  `local` de primer nivel: usa funciones `Api.X` o un fichero nuevo.
 - Textos nuevos del addon: `L("texto en español")` y su traducción **a mano** en `Locale.lua` (`TraduChat_EN`).
 - Python: solo librería estándar (+ ctypes/tkinter) en `app/`; las dependencias rompen el .exe y el zip.
   Inyección de dependencias por parámetros (ver `Service.__init__`, `Maintenance.__init__`) para poder probar.
@@ -402,3 +433,6 @@ Agente y skill incluidos:
 | Se ven cuadritos arriba a la izquierda | la tira solo debe verse ~0,1 s por paquete; revisar `Display/Clear` y la cola en `TraduChat.lua` |
 | La IA «no responde» | `/tc motor ia` + `/tc test`; el log muestra el `tag` y el error del proveedor (429 = cuota) |
 | El addon dice «no estás en la última versión» | la app añade `L<última>` si conoce una release más nueva; publicar en CurseForge el mismo zip |
+| Un `.lua` nuevo no carga tras `/reload` | WoW lee la lista del `.toc` (y `Bindings.xml`) solo al arrancar: hay que cerrar y abrir el juego. El addon y la app ya lo avisan |
+| La app no lee la tira y las celdas salen estiradas | `gxResolution` de `Config.wtf` distinta del tamaño de la ventana (p. ej. 2560×1440 en un monitor vertical): igualarlas |
+| Piper se cierra sin contestar (0xC0000409) | se le pidió `speaker_id` a una voz de un solo hablante; solo se manda si la voz lo lleva (`voz:hablante`) |

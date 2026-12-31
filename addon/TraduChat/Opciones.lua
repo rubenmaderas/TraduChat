@@ -2172,6 +2172,77 @@ local function BuildLook(main)
     return frame
 end
 
+-- Séptima página (subcategoría): lectura en voz alta de los chats elegidos (la voz la pone la app).
+local function BuildVoice(main)
+    local Voz = Api.Voice
+    local frame = CreateFrame("Frame", "TraduChatVoicePanel", UIParent)
+    frame.name = L("Lectura en voz alta")
+    frame.parent = main.name
+    frame:Hide()
+    Opt.panel7 = frame
+    local panel = Page(frame, 500)
+    local function V() return Api.DB().voz end
+
+    Label(panel, "Lectura en voz alta", 16, -16, "GameFontNormalLarge")
+    Label(panel, "La app lee en voz alta los chats que elijas, ya traducidos a tu idioma, con una voz natural que funciona sin internet.",
+        16, -42, "GameFontHighlightSmall")
+    Check(panel, "voice_on", "Leer chats en voz alta", 16, -78,
+        "Los mensajes de los chats marcados se oyen al llegar; lo que está en otro idioma, ya traducido. Necesita la app TraduChat abierta.",
+        function() return V().on end, function(v) Voz.SetOn(v) end, "voiceTop")
+    Check(panel, "voice_who", "Decir quién habla", 300, -78,
+        "Antes de cada mensaje, la voz dice el nombre de quien lo escribe.",
+        function() return V().quien end, function(v) Voz.SetWho(v) end, "voiceTop")
+
+    Section(panel, "Qué chats se leen", 16, -116)
+    for i, ch in ipairs(Voz.channels) do
+        local key = ch[1]
+        local row = floor((i - 1) / 2)
+        Check(panel, "voice_" .. key, ch[2], 16 + ((i - 1) % 2) * 284, -144 - row * 24, nil,
+            function() return V().canales[key] == true end,
+            function(v) Voz.SetChannel(key, v) end, "voice" .. row)
+    end
+    Label(panel, "Un canal numerado suelto: /tc voz canal comercio on", 16, -270, "GameFontHighlightSmall")
+
+    Section(panel, "Cómo suena", 16, -300)
+    Stepper(panel, "voice_speed", "Velocidad:", 16, -328, {
+        min = 50, max = 200, step = 10, fmt = "%d %%",
+        get = function() return Voz.Percent(V().velocidad) end,
+        set = function(v) Voz.SetSpeed(v / 100) end,
+        tip = "100 % es el ritmo normal; sube si quieres oír los mensajes más deprisa.",
+    })
+    Stepper(panel, "voice_volume", "Volumen:", 300, -328, {
+        min = 0, max = 100, step = 10, fmt = "%d %%",
+        get = function() return V().volumen end,
+        set = function(v) Voz.SetVolume(v) end,
+        tip = "Volumen de la voz, aparte del sonido del juego.",
+    })
+    for i, lang in ipairs({ "es", "en" }) do
+        Dropdown(panel, "voice_" .. lang .. "Voice", lang == "es" and "Voz en español:" or "Voz en inglés:",
+            16, -364 - (i - 1) * 30, Voz.voices[lang],
+            "La primera vez que se usa, la app la descarga (unos 60-75 MB, una sola vez). Mientras, habla la voz de Windows.",
+            {
+                labelWidth = 120, width = 200,
+                get = function() return Voz.VoiceOf(lang) end,
+                set = function(v) Voz.SetVoice(lang, v) end,
+            })
+    end
+    local test = Button(panel, "Probar voz", 120, 24)
+    Place(panel, 16, -432, { cell = "voiceButtons", w = 128, h = 24, before = 10 }, { test, 0, 0 })
+    local hush = Button(panel, "Callar", 90, 24)
+    Place(panel, 144, -432, { cell = "voiceButtons", w = 98, h = 24 }, { hush, 0, 0 })
+    Opt.controls.voiceTest, Opt.controls.voiceHush = test, hush
+    test:SetScript("OnClick", function() if Api.DB() then Voz.Test() end end)
+    hush:SetScript("OnClick", function() if Api.DB() then Voz.Hush() end end)
+    Tip(test, "Probar voz", "La app dice una frase de ejemplo con la voz y la velocidad elegidas.")
+    Tip(hush, "Callar", "Corta lo que se está leyendo y vacía lo que esperaba. También tiene atajo de teclado.")
+    local note = Label(panel, "Voces Piper de código abierto: suenan naturales y todo se queda en tu PC. Solo funciona con la ventana del juego visible.",
+        16, -466, "GameFontHighlightSmall")
+    Wrap(note, 548, 30)
+
+    Finish(frame, main.default)
+    return frame
+end
+
 local function Build()
     -- 3.3.5 no tiene la API de Settings: su panel de «Interfaz > AddOns» es estrecho y pide el formato compacto
     compact = not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory)
@@ -2182,6 +2253,7 @@ local function Build()
     local view = BuildView(panel)
     local ai = BuildAI(panel)
     local look = BuildLook(panel)
+    local voice = Api.Voice and BuildVoice(panel)
     Api.Refresh = Refresh
 
     if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
@@ -2194,6 +2266,7 @@ local function Build()
             Opt.subcategory3 = Settings.RegisterCanvasLayoutSubcategory(category, view, view.name)
             Opt.subcategory4 = Settings.RegisterCanvasLayoutSubcategory(category, ai, ai.name)
             Opt.subcategory5 = Settings.RegisterCanvasLayoutSubcategory(category, look, look.name)
+            if voice then Opt.subcategory6 = Settings.RegisterCanvasLayoutSubcategory(category, voice, voice.name) end
         end
     elseif InterfaceOptions_AddCategory then
         InterfaceOptions_AddCategory(panel)
@@ -2202,22 +2275,23 @@ local function Build()
         InterfaceOptions_AddCategory(view)
         InterfaceOptions_AddCategory(ai)
         InterfaceOptions_AddCategory(look)
+        if voice then InterfaceOptions_AddCategory(voice) end
     end
 end
 
--- page = "ai" abre directamente la página «Traductor con IA».
+-- page = "ai" abre directamente la página «Traductor con IA»; page = "voz", la de lectura en voz alta.
 function Api.Open(page)
     if not Opt.panel then
         Api.Print(L("no se pudo crear el panel de opciones: ") .. tostring(Opt.error))
         return
     end
-    local ai = page == "ai"
-    local category = ai and Opt.subcategory4 or Opt.category
+    local ai, voice = page == "ai", page == "voz" and Opt.panel7 ~= nil
+    local category = ai and Opt.subcategory4 or voice and Opt.subcategory6 or Opt.category
     if category and Settings and Settings.OpenToCategory then
         Settings.OpenToCategory((category.GetID and category:GetID()) or category.ID)
     elseif InterfaceOptionsFrame_OpenToCategory then
         -- el cliente 3.3.5 abre mal la categoria la primera vez
-        local panel = ai and Opt.panel5 or Opt.panel
+        local panel = ai and Opt.panel5 or voice and Opt.panel7 or Opt.panel
         InterfaceOptionsFrame_OpenToCategory(panel)
         InterfaceOptionsFrame_OpenToCategory(panel)
     end
@@ -2229,6 +2303,7 @@ function Api.InitOptions()
     if Opt.panel or Opt.error then return end
     local ok, err = pcall(Build)
     if not ok then
-        Opt.panel, Opt.panel2, Opt.panel3, Opt.panel4, Opt.panel5, Opt.panel6, Opt.error = nil, nil, nil, nil, nil, nil, err
+        Opt.panel, Opt.panel2, Opt.panel3, Opt.panel4, Opt.panel5, Opt.panel6, Opt.panel7, Opt.error =
+            nil, nil, nil, nil, nil, nil, nil, err
     end
 end

@@ -18,7 +18,7 @@ ADDON = ROOT / "addon" / "TraduChat"
 APP_FILES = [
     "app/bridge.py", "app/contexto.py", "app/injector.py", "app/servicio.py", "app/traduchat.py", "app/translate.py",
     "app/tray.py", "app/autostart.py", "app/ajustes.py", "app/traduchat_exe.py", "app/version.py",
-    "app/addon_setup.py", "app/memoria.py", "app/updater.py", "app/mantenimiento.py",
+    "app/addon_setup.py", "app/memoria.py", "app/updater.py", "app/mantenimiento.py", "app/voz.py",
     "app/iconos/traduchat.ico", "app/iconos/ok.ico", "app/iconos/wait.ico", "app/iconos/warn.ico",
     "iniciar.bat", "iniciar_consola.bat", "iniciar_ventana.bat", "ajustes.bat", "diagnostico.bat", "README.md",
 ]

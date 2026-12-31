@@ -1,8 +1,11 @@
-"""Ventana de ajustes del traductor (servicio, clave de DeepL, IA). Escribe config.json, que la app vigila."""
+"""Ventana de ajustes del traductor (servicio, clave de DeepL, IA) y de la lectura en voz alta. Escribe config.json y
+voz.json, que la app vigila."""
 import json
 import os
 import queue
+import shutil
 import sys
+import tempfile
 import threading
 import tkinter as tk
 import webbrowser
@@ -10,6 +13,7 @@ from tkinter import ttk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import translate as tr  # noqa: E402
+import voz  # noqa: E402
 
 CONFIG_PATH = os.environ.get("TRADUCHAT_CONFIG") or os.path.join(
     os.environ.get("APPDATA", os.path.expanduser("~")), "TraduChat", "config.json")
@@ -79,6 +83,41 @@ def probe(values):
     return True, result.text
 
 
+def voice_path(config_path):
+    """voz.json vive junto a config.json."""
+    return os.path.join(os.path.dirname(config_path), "voz.json")
+
+
+def voice_label(lang, settings):
+    choice = settings["voices"].get(lang) or voz.DEFAULT_VOICE[lang]
+    return voz.CHOICES[choice][1]
+
+
+def speak_sample(values, lang="es", store=None):
+    """Dice la frase de ejemplo con estos ajustes, aún sin guardar, y devuelve el mensaje para la ventana. No descarga
+    nada (la app puede estar descargando lo mismo): sin la voz natural instalada, suena la de Windows."""
+    store = store or voz.VoiceStore()
+    voice, _ = voz.voice_for(values, lang)
+    natural = voice is not None and values.get("engine", "auto") == "auto" and store.ready(voice)
+    folder = tempfile.mkdtemp(prefix="traduchat-voz-")
+    path = os.path.join(folder, "voz.json")
+    voz.save_settings(dict(values, on=True, engine="auto" if natural else "windows"), path)
+    log = []
+    speaker = voz.Speaker(log=log.append, path=path, store=store, tmpdir=folder)
+    try:
+        speaker.test(lang)
+        speaker.run(once=True)
+    finally:
+        speaker.close()
+        shutil.rmtree(folder, ignore_errors=True)
+    if any("no hay ninguna voz" in line for line in log):
+        return "✖ Este PC no tiene ninguna voz para leer en ese idioma."
+    if voice is not None and not natural and values.get("engine", "auto") == "auto":
+        return (f"✔ Ha sonado la voz de Windows. La voz natural ({store.missing_mb(voice)} MB) la descarga la app "
+                "una sola vez, la primera vez que lea un chat o pruebes la voz desde el juego (/tc voz probar).")
+    return "✔ Así sonarán tus chats."
+
+
 class SettingsWindow:
     def __init__(self, master=None, path=None):
         self.path = path or CONFIG_PATH
@@ -130,8 +169,9 @@ class SettingsWindow:
         self.paste_button.pack(side="left")
         self.note = ttk.Label(frame, wraplength=420, text="")
         self.note.grid(row=8, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        self.build_voice(frame)
         bar = ttk.Frame(frame)
-        bar.grid(row=9, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        bar.grid(row=10, column=0, columnspan=2, sticky="e", pady=(12, 0))
         self.probe_button = ttk.Button(bar, text="Probar", command=self.on_probe)
         self.probe_button.pack(side="left", padx=4)
         ttk.Button(bar, text="Guardar", command=self.on_save).pack(side="left", padx=4)
@@ -142,6 +182,68 @@ class SettingsWindow:
     def provider(self):
         label = self.vars["provider"].get()
         return next((k for k, name in tr.PROVIDERS.items() if name == label), "google")
+
+    def build_voice(self, frame):
+        """Lectura en voz alta: lo mismo que la página «Lectura en voz alta» del juego (qué chats se leen se elige allí)."""
+        self.voice_path = voice_path(self.path)
+        settings = voz.load_settings(self.voice_path)
+        box = ttk.LabelFrame(frame, text="Lectura en voz alta", padding=10)
+        box.grid(row=9, column=0, columnspan=2, sticky="ew", pady=(14, 0))
+        box.columnconfigure(1, weight=1)
+        self.voice_vars = {
+            "on": tk.BooleanVar(value=settings["on"]),
+            "speed": tk.DoubleVar(value=round(settings["speed"] * 100)),
+            "volume": tk.DoubleVar(value=settings["volume"]),
+        }
+        ttk.Checkbutton(box, text="Leer en voz alta los chats elegidos en el juego", variable=self.voice_vars["on"]).grid(
+            row=0, column=0, columnspan=3, sticky="w")
+        for row, (lang, label) in enumerate((("es", "Voz en español"), ("en", "Voz en inglés")), start=1):
+            self.voice_vars[lang] = tk.StringVar(value=voice_label(lang, settings))
+            ttk.Label(box, text=label).grid(row=row, column=0, sticky="w", pady=3)
+            ttk.Combobox(box, textvariable=self.voice_vars[lang], state="readonly", width=28,
+                         values=[name for name_lang, name in voz.CHOICES.values() if name_lang == lang]).grid(
+                row=row, column=1, columnspan=2, sticky="w", padx=(10, 0), pady=3)
+        self.levels = {}
+        for row, (key, label, low, high) in enumerate((("speed", "Velocidad", 50, 200), ("volume", "Volumen", 0, 100)),
+                                                      start=3):
+            ttk.Label(box, text=label).grid(row=row, column=0, sticky="w", pady=3)
+            ttk.Scale(box, from_=low, to=high, variable=self.voice_vars[key],
+                      command=lambda _v, k=key: self.show_level(k)).grid(row=row, column=1, sticky="ew", padx=(10, 6))
+            self.levels[key] = ttk.Label(box, width=6)
+            self.levels[key].grid(row=row, column=2, sticky="w")
+            self.show_level(key)
+        ttk.Label(box, wraplength=400, foreground="#555",
+                  text="Voces naturales Piper: suenan como una persona y funcionan sin internet. La app descarga cada "
+                       "voz una sola vez (unos 60-75 MB); mientras, habla la voz de Windows. Qué chats se leen se elige "
+                       "en el juego: Interfaz > AddOns > TraduChat > Lectura en voz alta.").grid(
+            row=5, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        self.voice_button = ttk.Button(box, text="Probar voz", command=self.on_voice_probe)
+        self.voice_button.grid(row=6, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        self.voice_start = self.voice_fields()
+
+    def level(self, key):
+        """Velocidad de 5 en 5 % y volumen de 1 en 1, como enteros."""
+        value = float(self.voice_vars[key].get())
+        return int(round(value / 5) * 5) if key == "speed" else int(round(value))
+
+    def show_level(self, key):
+        self.levels[key].configure(text=f"{self.level(key)} %")
+
+    def voice_fields(self):
+        return (bool(self.voice_vars["on"].get()), self.level("speed"), self.level("volume"),
+                self.voice_vars["es"].get(), self.voice_vars["en"].get())
+
+    def voice_values(self):
+        """Lo que hay en voz.json con lo de la ventana encima (lo demás, como el motor, se respeta)."""
+        values = voz.load_settings(self.voice_path)
+        voices = dict(values["voices"])
+        for lang in ("es", "en"):
+            label = self.voice_vars[lang].get()
+            voices[lang] = next((c for c, (l, name) in voz.CHOICES.items() if l == lang and name == label),
+                                voices.get(lang) or voz.DEFAULT_VOICE[lang])
+        values.update(on=bool(self.voice_vars["on"].get()), speed=self.level("speed") / 100,
+                      volume=self.level("volume"), voices=voices)
+        return values
 
     def values(self):
         return {"provider": self.provider(), "deepl_key": self.vars["deepl_key"].get().strip(),
@@ -193,7 +295,13 @@ class SettingsWindow:
         self.note.configure(text="✔ Clave pegada. Pulsa «Probar» y luego «Guardar».")
 
     def on_save(self):
-        if write_config(self.values(), self.path):
+        saved = write_config(self.values(), self.path)
+        if saved and self.voice_fields() != self.voice_start:
+            # solo si se tocó: así no se pisa lo que se haya cambiado desde el juego con la ventana abierta
+            saved = voz.save_settings(self.voice_values(), self.voice_path)
+            if saved:
+                self.voice_start = self.voice_fields()
+        if saved:
             self.note.configure(text="✔ Guardado. TraduChat lo aplica en unos segundos, sin reiniciar.")
         else:
             self.note.configure(text="✖ No se pudo guardar el fichero de ajustes.")
@@ -211,18 +319,33 @@ class SettingsWindow:
         threading.Thread(target=work, daemon=True, name="prueba").start()
         self.poll(results)
 
-    def poll(self, results):
+    def on_voice_probe(self):
+        self.note.configure(text="Probando la voz…")
+        self.voice_button.configure(state="disabled")
+        values = self.voice_values()
+        results = queue.Queue()
+
+        def work():
+            try:
+                results.put(speak_sample(values))
+            except Exception as exc:  # la ventana no debe quedarse esperando
+                results.put(f"✖ No se pudo probar la voz: {exc}")
+
+        threading.Thread(target=work, daemon=True, name="prueba-voz").start()
+        self.poll(results, self.voice_button)
+
+    def poll(self, results, button=None):
         # tkinter solo se toca desde su hilo: el de la prueba deja el resultado en una cola
         try:
             message = results.get_nowait()
         except queue.Empty:
-            self.root.after(50, self.poll, results)
+            self.root.after(50, self.poll, results, button)
             return
-        self.finish_probe(message)
+        self.finish_probe(message, button)
 
-    def finish_probe(self, message):
+    def finish_probe(self, message, button=None):
         self.note.configure(text=message)
-        self.probe_button.configure(state="normal")
+        (button or self.probe_button).configure(state="normal")
 
 
 def main():

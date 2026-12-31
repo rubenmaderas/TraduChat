@@ -409,9 +409,9 @@ class Formats(Panel):
     def test_modern_pages_keep_the_wide_format(self):
         self.make()
         pages, found = self.problems(580)
-        self.assertEqual(pages, 6)
+        self.assertEqual(pages, 7)
         self.assertEqual(found, [])
-        for panel in ("panel", "panel2", "panel3", "panel4", "panel5", "panel6"):
+        for panel in ("panel", "panel2", "panel3", "panel4", "panel5", "panel6", "panel7"):
             self.assertEqual(self.opt[panel]["traduchatContent"]["w"], 580)
 
     def test_look_sections_fold_and_never_overlap(self):
@@ -450,15 +450,15 @@ class Formats(Panel):
 
     def test_335_pages_are_one_narrow_column_that_fits_the_panel(self):
         self.make(legacy=True)
-        for panel in ("panel", "panel2", "panel3", "panel4", "panel5", "panel6"):
+        for panel in ("panel", "panel2", "panel3", "panel4", "panel5", "panel6", "panel7"):
             self.assertEqual(self.opt[panel]["traduchatContent"]["w"], 372, panel)
         pages, found = self.problems(372)
-        self.assertEqual(pages, 6)
+        self.assertEqual(pages, 7)
         self.assertEqual(found, [])
 
     def test_335_pages_are_as_tall_as_their_content(self):
         self.make(legacy=True)
-        for panel in ("panel", "panel2", "panel3", "panel4", "panel5", "panel6"):
+        for panel in ("panel", "panel2", "panel3", "panel4", "panel5", "panel6", "panel7"):
             content = self.opt[panel]["traduchatContent"]
             self.assertGreater(content["h"], 400, panel)
             self.assertIsNone(content["flow"], panel)

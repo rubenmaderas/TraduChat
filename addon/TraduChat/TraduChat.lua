@@ -8,7 +8,7 @@ local COLS, MAXROWS = 48, 9
 local PREAMBLE = 8       -- celdas B/N alternas: marcan la tira y dan el tamano de celda
 local MAX_PAYLOAD = 280
 local SEP = "\31"
-local T_CHAT, T_CFG, T_TRANS, T_ENTER = 0, 1, 2, 3
+local T_CHAT, T_CFG, T_TRANS, T_ENTER, T_SAY = 0, 1, 2, 3, 4
 local PREFIX = "|TInterface\\AddOns\\TraduChat\\Icon:12:12|t "
 local LINK = "addon:TraduChat:"
 local MAX_RECORDS = 300
@@ -55,7 +55,7 @@ local SUBCOMMANDS = {
     jugador = true, jugadores = true, player = true, players = true, grupo = true, group = true,
     anuncio = true, ad = true, situacion = true, situation = true, perfiles = true, profiles = true,
     pestana = true, tab = true, saludo = true, greet = true, zona = true, destino = true, mini = true,
-    corregir = true, fix = true, correcciones = true, fixes = true,
+    corregir = true, fix = true, correcciones = true, fixes = true, voz = true, voice = true,
 }
 
 local DEFAULTS = {
@@ -128,6 +128,10 @@ local DEFAULTS = {
     },
     windows = {},       -- posición recordada de cada ventana: nombre = { punto, punto relativo, x, y }
     mini = { w = 520, h = 280, open = false }, -- mini chat bilingüe: tamaño y si estaba abierto
+    voz = {             -- lectura en voz alta (la app habla): canales que se leen, si dice quién habla y lo último enviado a la app
+        on = false, quien = true, velocidad = 1, volumen = 80, voces = {},
+        canales = { whisper = true, party = true, raid = true, raidwarning = true },
+    },
 }
 
 local EVENTS = {
@@ -2304,6 +2308,12 @@ local function Tag(frame, event, text, sender, ...)
         return Look.Noise(rec, id, text, kind, who, "repeat")
     end
 
+    -- lectura en voz alta: una vez por mensaje (cada ventana de chat pasa por aquí), sea cual sea la política del canal
+    if rec and not rec.voiced and who ~= playerName and TraduChat.VoiceHear then
+        rec.voiced = true
+        pcall(TraduChat.VoiceHear, event, kind, label, who, clean, foreign, needs)
+    end
+
     local policy = Policy.Of(kind, label)
     if policy == "quiet" then
         if rec and not rec.counted and (needs or Jargon.Gloss(text)) then
@@ -2762,6 +2772,7 @@ local function Help()
     Print(L("/tc grupo - idiomas de tu grupo y saludo bilingüe | /tc saludo [idioma] | /tc ultimo - traduce el último mensaje en otro idioma"))
     Print(L("/tc anuncio - constructor de anuncios LFM/WTS/WTB | /tc perfiles on|off | /tc situacion <ciudad|mazmorra|banda|pvp> <gloss|auto|view> <valor> | /tc zona on|off"))
     Print(L("/tc mini on|off|vaciar|chat - mini chat bilingüe: original y traducción en dos columnas, movible y redimensionable (chat = lo coloca sobre el chat)"))
+    Print(L("/tc voz on|off|probar|callar - lee en voz alta los chats elegidos (ya traducidos) | /tc voz canal <nombre> on|off | /tc voz velocidad 0.5-2 | /tc voz volumen 0-100"))
     Print(L("Atajos: Ctrl+T traduce y envía lo que has escrito en la caja del chat; el resto, en Opciones > Atajos > TraduChat"))
     Print(L("/tc test | /tc status | /tc status full | /tc on|off | /tc ui auto|es|en"))
     Print(L("/tc source <say|yell|whisper|party|raid|guild|officer|bg|channel|emote|npc> [on|off]"))
@@ -3311,7 +3322,7 @@ end
 
 --------------------------------------------------------------------------- versiones y correcciones
 
-Api.version = "1.11.1"
+Api.version = "1.12.0"
 -- saludo a la app: hasta 3 intentos hasta que diga su versión; warned = ya se avisó de versiones distintas
 Api.hello = { sent = 0 }
 
@@ -3369,6 +3380,38 @@ function Api.RequestUpdate()
     end
     Enqueue(T_CFG, "update", true)
     Print(L("la app buscará la versión nueva y se actualizará sola"))
+end
+
+-- Lectura en voz alta (Voz.lua): lo que la app debe decir y sus ajustes. Como mucho 4 mensajes de voz esperando en la
+-- cola: si se juntan más, se pierde el más antiguo (la app tampoco los guarda: oír frases de hace un minuto no sirve).
+function Api.Say(payload)
+    if not DB or not DB.enabled then return end
+    local mark, count, oldest = string.char(0xA0 + T_SAY), 0, nil
+    for i, packet in ipairs(queue) do
+        if packet:sub(1, 1) == mark then
+            count = count + 1
+            oldest = oldest or i
+        end
+    end
+    if count >= 4 and oldest then table.remove(queue, oldest) end
+    Enqueue(T_SAY, payload)
+end
+
+-- Los ajustes van delante de la cola; si ya había uno de la misma clave esperando, se quita (si no, dos clics
+-- seguidos llegarían al revés). Callar o apagar la voz tira también los mensajes que aún no habían salido.
+function Api.VoiceConfig(key, value)
+    if not DB or not DB.enabled then return end
+    value = tostring(value or "")
+    local say, same = string.char(0xA0 + T_SAY), "voz" .. SEP .. key .. SEP
+    local drop = key == "callar" or (key == "on" and value == "0")
+    for i = #queue, 1, -1 do
+        local packet = queue[i]
+        if (drop and packet:sub(1, 1) == say)
+            or (packet:sub(1, 1) == string.char(0xA0 + T_CFG) and packet:sub(7, 6 + #same) == same) then
+            table.remove(queue, i)
+        end
+    end
+    Enqueue(T_CFG, same .. value, true)
 end
 
 -- Versiones para el panel: texto, acción ("update", "reload", "howto" o nil) y explicación de la acción.
@@ -3860,6 +3903,8 @@ function Api.InitBindings()
     BINDING_NAME_TRADUCHAT_TYPED = L("Traducir y enviar lo que has escrito")
     BINDING_NAME_TRADUCHAT_PAUSE = L("Pausar / reanudar TraduChat")
     BINDING_NAME_TRADUCHAT_MINI = L("Mostrar / ocultar el mini chat bilingüe")
+    BINDING_NAME_TRADUCHAT_VOICE = L("Activar / desactivar la lectura en voz alta")
+    BINDING_NAME_TRADUCHAT_HUSH = L("Callar la voz")
 end
 
 -- Tecla asignada a una acción de TraduChat (Atajos de teclado > TraduChat), o nil.
@@ -3894,6 +3939,12 @@ function Api.HookKeys()
             end)
         end
     end
+end
+
+-- Voz.lua llegó en la 1.12: quien actualiza con el juego abierto no lo tiene hasta reiniciarlo, porque /reload no carga
+-- los ficheros nuevos del .toc. (Va en Api y no como local: el fichero ya está en el tope de 200 locales de Lua 5.1.)
+function Api.VoiceMissing()
+    Print(L("la lectura en voz alta es nueva en esta versión: cierra y vuelve a abrir el juego una vez para cargarla (/reload no basta)"))
 end
 
 local function Command(msg, editBox)
@@ -4172,6 +4223,8 @@ local function Command(msg, editBox)
         Print((L("lo que traduzcas con /tc o /tr saldrá a: %s")):format(DestName({ prefix = prefix, chatType = chatType, target = target })))
     elseif cmd == "mini" then
         if Api.MiniCommand then Api.MiniCommand(rest:lower()) else Print(L("el mini chat no está disponible")) end
+    elseif cmd == "voz" or cmd == "voice" then
+        if Api.VoiceCommand then Api.VoiceCommand(rest) else Api.VoiceMissing() end
     elseif cmd == "test" then
         Api.Test()
     elseif cmd == "config" or cmd == "options" or cmd == "opciones" then
@@ -4287,6 +4340,7 @@ driver:SetScript("OnEvent", function(self, event, ...)
             if not DB.welcomed then
                 if DB.appSeen then DB.welcomed = true elseif Api.OpenWizard then Api.OpenWizard() end
             end
+            if not Api.Voice then Api.VoiceMissing() end
         end
     elseif DB and DB.enabled and DB.stream then
         OnChat(event, ...)
