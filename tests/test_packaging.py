@@ -67,7 +67,10 @@ class Packaging(unittest.TestCase):
         names = zipfile.ZipFile(self.app_zip).namelist()
         for doc in ("README.md", "CURSEFORGE.md"):
             text = (empaquetar.ROOT / doc).read_text(encoding="utf-8")
-            for rel in re.findall(r"\]\((assets/capturas/[^)\s]+)\)", text):
+            links = re.findall(r"\]\((?:https://raw\.githubusercontent\.com/rubenmaderas/TraduChat/main/)?"
+                               r"(assets/capturas/[^)\s]+)\)", text)
+            self.assertTrue(links, f"{doc}: sin capturas enlazadas")
+            for rel in links:
                 self.assertTrue((empaquetar.ROOT / rel).is_file(), f"{doc}: falta {rel}")
                 if doc == "README.md":
                     self.assertIn("TraduChat-App/" + rel, names)
