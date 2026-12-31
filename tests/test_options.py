@@ -105,6 +105,23 @@ class Registration(Panel):
 
 
 class Controls(Panel):
+    def test_the_title_shows_the_versions_and_a_button_only_when_there_is_something_to_do(self):
+        game = self.make()
+        version = str(self.api["version"])
+        self.assertIn("v" + version, str(self.opt["version"]["text"]))
+        self.assertFalse(self.ctl("version")["shown"])
+        game.lua.execute("TraduChat.hello.warned = true; TraduChat.NoteAppVersion('1.0.0', 'google')")
+        self.assertTrue(self.ctl("version")["shown"])
+        self.assertEqual(self.text("version"), "Actualizar")
+        game.packets()
+        self.click("version")
+        self.assertIn("update", [p.text for p in game.packets()])
+        game.lua.execute("reloaded = false; ReloadUI = function() reloaded = true end")
+        game.lua.execute("TraduChat.NoteAppVersion('99.0.0', 'google')")
+        self.assertEqual(self.text("version"), "Recargar")
+        self.click("version")
+        self.assertTrue(self.g["reloaded"])
+
     def test_opening_the_panel_shows_the_saved_settings(self):
         self.make(saved={"lang": "fr", "out": "zh-CN", "tag": "all", "mode": "manual", "jerga": False,
                          "appSeen": True, "cell": 7, "hold": 0.2, "sources": {"say": False}, "muted": {"trade": True}})

@@ -34,6 +34,8 @@ class Maintenance:
         self.bundled = addon_setup.bundled_addon() if bundled is None else bundled
         self.find_dirs, self.pick_folder = find_dirs, pick_folder or addon_setup.pick_folder
         self.release = None  # la versión nueva encontrada, si la hay
+        self.newest = ""  # la última publicada ("1.11.2"), nueva o no; se le dice al addon para su panel
+        self.hello_checked = set()
         self.lock = threading.Lock()
         self.busy = threading.Lock()
         self.seen_exes = set()
@@ -97,15 +99,25 @@ class Maintenance:
 
     @property
     def auto(self):
-        return bool(self.state.get("auto_update"))
+        """«Actualizar solo»: encendido salvo que lo apagues en el menú del icono."""
+        return bool(self.state.get("auto_update", True))
 
     def set_auto(self, value):
         self.state["auto_update"] = bool(value)
         self.save()
 
+    def on_hello(self, addon_version):
+        """Si el addon es más nuevo que la app, la app está anticuada: se busca ya la versión nueva, sin esperar."""
+        if ver.parse(addon_version) <= ver.parse(ver.VERSION) or addon_version in self.hello_checked:
+            return
+        self.hello_checked.add(addon_version)
+        threading.Thread(target=self.check_update, daemon=True, name="actualizaciones").start()
+
     def check_update(self, manual=False):
         """Mira si hay versión nueva. Con «Actualizar solo» la instala; si no, avisa una vez por versión."""
         release = self.latest()
+        if release:
+            self.newest = ".".join(map(str, release.version))
         if not updater.is_newer(release):
             self.release = None
             if manual:

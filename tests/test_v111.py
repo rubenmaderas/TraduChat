@@ -115,7 +115,30 @@ class AppVersion(unittest.TestCase):
     def test_an_app_that_answers_without_its_version_is_reported_as_old(self):
         game = Game(stream=False, hello=True)
         translated(game, answer="Hola amigos\x1egoogle")
-        self.assertTrue(any("versión anterior" in m for m in game.lines()))
+        self.assertTrue(any("antigua y no se actualiza sola" in m for m in game.lines()))
+        self.assertEqual(game.lua.eval("TraduChat.VersionInfo()")[1], "howto")
+        game.packets()
+        game.lua.execute("TraduChat.RequestUpdate()")
+        self.assertNotIn("update", configs(game))
+
+    def test_the_panel_line_shows_both_versions_and_a_newer_release(self):
+        game = Game(stream=False, hello=True)
+        line = translated(game, answer="Hola amigos\x1egoogle\x1ev" + version.VERSION + "\x1eL9.0.0")
+        self.assertNotIn("\x1e", line)
+        self.assertEqual(game.lua.eval("TraduChat.hello.app"), version.VERSION)
+        text, action = game.lua.eval("TraduChat.VersionInfo()")[:2]
+        self.assertIn("v" + version.VERSION, text)
+        self.assertIn("app " + version.VERSION, text)
+        self.assertEqual(action, "update")
+        game.lua.execute("TraduChat.RequestUpdate()")
+        self.assertIn("update", configs(game))
+
+    def test_the_panel_line_says_up_to_date_when_the_app_knows_the_latest(self):
+        game = Game(stream=False, hello=True)
+        translated(game, answer="Hola amigos\x1egoogle\x1ev" + version.VERSION + "\x1eL" + version.VERSION)
+        text, action = game.lua.eval("TraduChat.VersionInfo()")[:2]
+        self.assertIn("al día", text)
+        self.assertIsNone(action)
 
     def test_a_newer_app_asks_for_a_reload_once(self):
         game = Game(stream=False, hello=True)

@@ -1294,7 +1294,35 @@ local function BuildMain()
     Opt.panel = frame
     local panel = Page(frame, 740)
 
-    Label(panel, "TraduChat", 16, -16, "GameFontNormalLarge")
+    local title = Label(panel, "TraduChat", 16, -16, "GameFontNormalLarge")
+    -- Versión del addon y de la app junto al título; con botón solo si hay algo que hacer.
+    local version = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    version:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 10, 1)
+    local versionButton = Button(panel, "Actualizar", 100, 20)
+    versionButton:SetPoint("LEFT", version, "RIGHT", 8, 0)
+    versionButton:Hide()
+    versionButton:SetScript("OnClick", function(self)
+        if self.action == "reload" then ReloadUI() elseif self.action then Api.RequestUpdate() end
+    end)
+    versionButton:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self:GetText() or "", 1, 1, 1)
+        if self.tip then GameTooltip:AddLine(self.tip, 0.8, 0.8, 0.8, true) end
+        GameTooltip:Show()
+    end)
+    versionButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    Opt.version, Opt.controls.version = version, versionButton
+    local function ShowVersion()
+        local text, action, tip = Api.VersionInfo()
+        version:SetText(text)
+        versionButton.action, versionButton.tip = action, tip
+        if action then
+            versionButton:SetText(L(action == "reload" and "Recargar" or action == "howto" and "Cómo actualizar" or "Actualizar"))
+            versionButton:Show()
+        else
+            versionButton:Hide()
+        end
+    end
     Label(panel, "Traduce el chat real del juego. Los cambios se aplican al instante.", 16, -42, "GameFontHighlightSmall")
     local status = Label(panel, "", 16, -62, "GameFontHighlightSmall")
     if compact then status:SetHeight(32) end
@@ -1302,6 +1330,7 @@ local function BuildMain()
     -- El mismo estado que el minimapa y el asistente: icono, app y con qué traduce; con una pista si falta la app.
     local function ShowStatus()
         if not Api.DB() then return end
+        ShowVersion()
         local state = Api.AppState()
         local hint = ""
         if state == false then

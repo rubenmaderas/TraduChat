@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -200,6 +201,7 @@ class MaintenanceTest(Temp):
     def test_a_new_version_is_announced_once_and_offered_in_the_menu(self):
         release = updater.Release((9, 0, 0), "v9.0.0", "page", "exe", "sums")
         care = self.make(latest=lambda: release)
+        care.set_auto(False)
         care.check_update()
         care.check_update()
         self.assertEqual(self.notes, ["TraduChat 9.0.0 disponible"])
@@ -212,9 +214,22 @@ class MaintenanceTest(Temp):
         steps = []
         care = self.make(latest=lambda: release, download=lambda r, folder: steps.append("download") or "new",
                          apply=lambda new, exe: steps.append("apply"), quit_app=lambda: steps.append("quit"))
-        care.set_auto(True)
+        self.assertTrue(care.auto)  # viene encendido
         care.check_update()
         self.assertEqual(steps, ["download", "apply", "quit"])
+        self.assertEqual(care.newest, "9.0.0")
+
+    def test_an_addon_newer_than_the_app_makes_it_look_for_the_update_at_once(self):
+        checks = []
+        care = self.make(latest=lambda: checks.append(1))
+        care.on_hello("0.1.0")
+        care.on_hello(mantenimiento.ver.VERSION)
+        for _ in range(2):
+            care.on_hello("99.0.0")
+        for thread in threading.enumerate():
+            if thread.name == "actualizaciones":
+                thread.join(2)
+        self.assertEqual(checks, [1])
 
     def test_from_source_the_update_opens_the_release_page(self):
         release = updater.Release((9, 0, 0), "v9.0.0", "page", "exe", "sums")
@@ -276,6 +291,18 @@ class ServiceConfig(Temp):
         self.assertEqual(service.addon_version, "1.11.0")
         service.on_config(f"hello{S}nonsense")
         self.assertEqual(service.addon_version, "1.11.0")
+
+    def test_the_latest_release_is_told_only_to_addons_that_understand_it(self):
+        service, _ = self.make()
+        service.latest = lambda: "9.0.0"
+        frames = []
+        service.deliver = lambda req, frame, received: frames.append(bytes.fromhex(frame.split("~")[2]).decode())
+        req = servicio.parse_request(f"1{S}es{S}auto{S}in{S}hello")
+        for addon in ("1.11.0", "1.11.1"):
+            service.on_config(f"hello{S}{addon}")
+            service.process(req, 0)
+        self.assertEqual(frames[0], f"Thola\x1egoogle\x1ev{version.VERSION}")
+        self.assertEqual(frames[1], f"Thola\x1egoogle\x1ev{version.VERSION}\x1eL9.0.0")
 
 
 if __name__ == "__main__":

@@ -1736,19 +1736,25 @@ local function OnReply(self)
     DB.appSeen = true
     local flag, body = raw:sub(1, 1), raw:sub(2)
     -- detras de \30 la app dice con que tradujo (ia:gemini, google...); las apps anteriores no lo mandan.
-    -- Desde la 1.11, si el addon saludo, detras de otro \30 va la version de la app ("v1.11.0").
+    -- Desde la 1.11, si el addon saludo, detras de otro \30 va la version de la app ("v1.11.0") y, desde la 1.11.1,
+    -- detras de otro la ultima publicada si la app la conoce ("L1.11.2").
     local cut = body:find("\30", 1, true)
     local tail = cut and body:sub(cut + 1) or nil
     if cut then body = body:sub(1, cut - 1) end
     local engineTag, appVersion = (tail or ""):match("^([^\30]*)\30v(.*)$")
     engineTag = engineTag or tail
+    local latest
+    if appVersion then
+        local v, newest = appVersion:match("^([^\30]*)\30L(.*)$")
+        if v then appVersion, latest = v, newest end
+    end
     if engineTag and engineTag ~= "" then
         p.ctx.engineTag = engineTag
         if flag == "T" or flag == "S" then TraduChat.NoteEngine(engineTag, p.ctx.keyTest) end
     end
     if p.key and (flag == "T" or flag == "S") then CachePut(p.key, flag, body) end
     Deliver(p, flag, body)
-    TraduChat.NoteAppVersion(appVersion, engineTag)
+    TraduChat.NoteAppVersion(appVersion, engineTag, latest)
 end
 
 box:SetScript("OnTextChanged", OnReply)
@@ -2411,8 +2417,7 @@ local function HandleLink(link, frame)
     elseif action == "fix" then
         TraduChat.FixClick(tonumber(pid), frame)
     elseif action == "update" then
-        if DB.enabled then Enqueue(T_CFG, "update", true) end
-        Print(L("la app buscará la versión nueva y se actualizará sola"))
+        TraduChat.RequestUpdate()
     elseif action == "fail" then
         TranslateRecord(records[tonumber(pid)], frame)
     elseif action == "wait" or action == "failinfo" or action == "why" then
@@ -3306,7 +3311,7 @@ end
 
 --------------------------------------------------------------------------- versiones y correcciones
 
-Api.version = "1.11.0"
+Api.version = "1.11.1"
 -- saludo a la app: hasta 3 intentos hasta que diga su versión; warned = ya se avisó de versiones distintas
 Api.hello = { sent = 0 }
 
@@ -3324,26 +3329,69 @@ function Api.VersionNum(v)
 end
 
 -- La app contesta con su versión desde la 1.11. Si no la dice tras saludarla es anterior; se avisa una vez por sesión.
-function Api.NoteAppVersion(v, engineTag)
+-- latest: la última publicada en GitHub, si la app ya la conoce (1.11.1+).
+function Api.NoteAppVersion(v, engineTag, latest)
     local h = Api.hello
+    local before = (h.app or "") .. "|" .. (h.latest or "") .. "|" .. tostring(h.old)
+    if type(latest) == "string" and Api.VersionNum(latest) then h.latest = latest:sub(1, 20) end
     if type(v) == "string" and v ~= "" then
-        h.app = v:sub(1, 20)
-        if h.warned then return end
+        h.app, h.old = v:sub(1, 20), nil
         local app, mine = Api.VersionNum(v), Api.VersionNum(Api.version)
-        if not app or not mine or app == mine then return end
-        h.warned = true
-        if app < mine then
-            Print((L("la app TraduChat (%s) es más antigua que el addon (%s): ")):format(h.app, Api.version)
-                .. Look.Paint("accent", "|H" .. LINK .. "update:0|h[" .. L("Actualizar la app") .. "]|h"))
-        else
-            Print((L("la app TraduChat (%s) es más nueva que el addon (%s): haz /reload para cargar el addon actualizado"))
-                :format(h.app, Api.version))
+        if not h.warned and app and mine and app ~= mine then
+            h.warned = true
+            if app < mine then
+                Print((L("la app TraduChat (%s) es más antigua que el addon (%s): ")):format(h.app, Api.version)
+                    .. Look.Paint("accent", "|H" .. LINK .. "update:0|h[" .. L("Actualizar la app") .. "]|h"))
+            else
+                Print((L("la app TraduChat (%s) es más nueva que el addon (%s): haz /reload para cargar el addon actualizado"))
+                    :format(h.app, Api.version))
+            end
         end
-    elseif engineTag and engineTag ~= "" and h.sent > 0 and not h.app and not h.warned then
-        -- trae con qué tradujo pero no su versión: es una app de la 1.9 o la 1.10
-        h.warned = true
-        Print(L("tu app TraduChat es de una versión anterior: descarga la nueva desde la página del addon para tener las novedades (la traducción sigue funcionando)"))
+    elseif engineTag and engineTag ~= "" and h.sent > 0 and not h.app then
+        -- trae con qué tradujo pero no su versión: es una app de la 1.9 o la 1.10, que no sabe actualizarse sola
+        h.old = true
+        if not h.warned then
+            h.warned = true
+            Print(L("tu app TraduChat es antigua y no se actualiza sola. Hazlo una vez: clic derecho en su icono junto al reloj > Salir, y abre el TraduChat.exe nuevo de github.com/rubenmaderas/TraduChat/releases. Desde esa versión se actualiza sola (la traducción sigue funcionando)"))
+        end
     end
+    if before ~= (h.app or "") .. "|" .. (h.latest or "") .. "|" .. tostring(h.old) and Api.OnEngine then
+        pcall(Api.OnEngine)
+    end
+end
+
+-- Pide a la app que busque la versión nueva y se instale (trae el addon nuevo dentro).
+function Api.RequestUpdate()
+    if not DB or not DB.enabled then Print(L("apagado; usa /tc on")); return end
+    if Api.hello.old then
+        Print(L("tu app TraduChat es antigua y no se actualiza sola. Hazlo una vez: clic derecho en su icono junto al reloj > Salir, y abre el TraduChat.exe nuevo de github.com/rubenmaderas/TraduChat/releases. Desde esa versión se actualiza sola (la traducción sigue funcionando)"))
+        return
+    end
+    Enqueue(T_CFG, "update", true)
+    Print(L("la app buscará la versión nueva y se actualizará sola"))
+end
+
+-- Versiones para el panel: texto, acción ("update", "reload", "howto" o nil) y explicación de la acción.
+function Api.VersionInfo()
+    local h = Api.hello
+    local mine, app, newest = Api.VersionNum(Api.version), Api.VersionNum(h.app), Api.VersionNum(h.latest)
+    local text = "v" .. Api.version
+    if h.old then
+        return text .. " · " .. Look.Paint("wait", L("app antigua")), "howto",
+            L("Tu app no se actualiza sola: ciérrala (clic derecho en su icono > Salir) y abre el TraduChat.exe nuevo de github.com/rubenmaderas/TraduChat/releases.")
+    end
+    if not app then
+        return text .. " · " .. Look.Paint("meta", L("app: aún no se sabe")), nil, nil
+    end
+    text = text .. " · " .. L("app") .. " " .. h.app
+    if app < mine or (newest and newest > math.max(app, mine)) then
+        return text, "update", (L("Hay una versión nueva (%s). La app la descarga, se reinicia y pone el addon nuevo; luego haz /reload."))
+            :format(newest and newest > mine and h.latest or Api.version)
+    end
+    if app > mine then
+        return text, "reload", L("La app ya ha instalado el addon nuevo: recarga la interfaz para usarlo.")
+    end
+    return text .. "  " .. Look.Icon("ok") .. (newest and " " .. Look.Paint("ok", L("al día")) or ""), nil, nil
 end
 
 function Api.FixCount()

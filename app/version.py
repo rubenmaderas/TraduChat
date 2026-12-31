@@ -1,5 +1,5 @@
 """Versión de TraduChat: la misma para la app y el addon (empaquetar.py comprueba que el .toc coincide)."""
-VERSION = "1.11.0"
+VERSION = "1.11.1"
 REPO = "rubenmaderas/TraduChat"
 RELEASES = f"https://github.com/{REPO}/releases"
 

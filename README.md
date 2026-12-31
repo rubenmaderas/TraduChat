@@ -155,8 +155,9 @@ pasa a verde con el primer mensaje o con `/tc test`). Clic derecho:
 - **Ver registro**: `%APPDATA%\TraduChat\traduchat.log`. No guarda lo que dice la gente, solo qué ha pasado.
 - **Instalar o actualizar el addon** · **Elegir carpeta de WoW…**: por si la app no encontró tu WoW (por ejemplo, un
   servidor privado en otra carpeta). Sin la app: `instalar_addon.bat` o `python app\addon_setup.py "<carpeta de WoW>"`.
-- **Buscar actualizaciones** / **Actualizar a vX**: mira GitHub Releases una vez al día y avisa una vez por versión.
-  Con **Actualizar solo** marcado se descarga, comprueba su suma SHA-256 y se reinicia sola.
+- **Buscar actualizaciones** / **Actualizar a vX**: mira GitHub Releases al arrancar y una vez al día.
+  **Actualizar solo** viene marcado: se descarga, comprueba su suma SHA-256, se reinicia sola y pone el addon nuevo
+  en tus WoW (luego `/reload`). Si lo desmarcas, solo avisa una vez por versión.
 - **Vaciar caché de traducciones**.
 - **Salir de TraduChat**.
 
@@ -165,6 +166,17 @@ pasa a verde con el primer mensaje o con `/tc test`). Clic derecho:
 El `.exe` lo genera `python construir_exe.py` (necesita `python -m pip install pyinstaller`) y queda en
 `dist\TraduChat.exe`. Es la misma app con el intérprete dentro (unos 11 MB): no toca la memoria del juego ni inyecta
 nada. Al no estar firmado, Windows SmartScreen o el antivirus pueden avisar la primera vez.
+
+### Novedades de la 1.11.1 (la versión a la vista y se actualiza sola)
+
+Cambian el addon y la app. Si tu app es anterior a la 1.11.0, hazlo una vez a mano: clic derecho en su icono >
+**Salir** y abre el `TraduChat.exe` nuevo. Desde ahí se actualiza sola.
+
+- *Interfaz > AddOns > TraduChat* enseña junto al título la versión del addon y la de la app (`v1.11.1 · app 1.11.1 ✓ al día`).
+  Si hay algo que hacer aparece un botón: **Actualizar** (la app descarga la nueva, se reinicia y pone el addon
+  nuevo), **Recargar** (la app ya trajo el addon nuevo) o **Cómo actualizar** (app antigua que no sabe hacerlo sola).
+- **Actualizar solo** viene encendido. Si el addon es más nuevo que la app, la app busca la actualización en el acto.
+- El aviso de app antigua dice exactamente qué hacer.
 
 ### Novedades de la 1.11.0 (se instala sola, aprende de ti)
 

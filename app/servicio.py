@@ -87,7 +87,7 @@ class Service:
                  clipboard=injector.set_clipboard, foreground=injector.foreground_is, beep=injector.beep,
                  deadline=DEADLINE, clock=time.monotonic, sleep=time.sleep, enter=injector.press_enter,
                  log_text=True, config_path=CONFIG_PATH, open_url=webbrowser.open, prefs=None, on_update=None,
-                 on_hello=None):
+                 on_hello=None, latest=lambda: ""):
         self.translator, self.get_window, self.log = translator, get_window, log
         self.log_text = log_text  # False: en un fichero no se guarda lo que dice la gente
         self.pool = pool or ThreadPoolExecutor(3, thread_name_prefix="traduccion")
@@ -96,6 +96,7 @@ class Service:
         self.config_path, self.open_url = config_path, open_url
         self.deadline, self.clock, self.sleep = deadline, clock, sleep
         self.prefs, self.on_update, self.on_hello = prefs, on_update, on_hello
+        self.latest = latest  # la última versión publicada que conoce la app ("1.11.2") o ""
         self.addon_version = ""  # la del addon que saludó; hasta entonces no se añade la versión de la app a las respuestas
         self.lock = threading.Lock()
 
@@ -199,6 +200,9 @@ class Service:
         tail = TAG_SEP + tag if tag else ""
         if self.addon_version:
             tail = TAG_SEP + tag + TAG_SEP + "v" + ver.VERSION
+            newest = self.latest() if ver.parse(self.addon_version) >= (1, 11, 1) else ""  # la 1.11.0 no lo entiende
+            if newest:
+                tail += TAG_SEP + "L" + newest
         self.deliver(req, encode_frame(req.id, body + tail), received)
 
     def press_enter(self):
@@ -429,7 +433,8 @@ def main(argv=None):
     care = mantenimiento.Maintenance(log, notify=lambda title, text: log(f"{title}: {text}"), translator=translator,
                                      quit_app=reader.stop)
     service = Service(translator, lambda: reader.window[0] if reader.window else None, log=log,
-                      log_text=not windowless, prefs=translator.prefs, on_update=care.update)
+                      log_text=not windowless, prefs=translator.prefs, on_update=care.update,
+                      on_hello=care.on_hello, latest=lambda: care.newest)
     reader.on_packet = service.on_packet
     ConfigWatcher(translator, log=log).start()
     threading.Thread(target=care.loop, daemon=True, name="actualizaciones").start()
