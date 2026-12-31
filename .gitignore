@@ -7,3 +7,6 @@ tmp_*
 COORDINACION.md
 .idea/
 .vscode/
+video/node_modules/
+video/public/
+video/out/

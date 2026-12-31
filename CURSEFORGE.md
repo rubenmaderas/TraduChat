@@ -4,8 +4,10 @@
 (`TraduChat.exe`) se descarga de las Releases de GitHub, que ya están enlazadas abajo.
 
 **Antes de publicar**
-1. **Vídeos.** `python crear_video.py` genera `dist\video\TraduChat-EN.mp4` y `dist\video\TraduChat-ES.mp4`. Súbelos a YouTube y
-   cambia `<VIDEO_EN>` y `<VIDEO_ES>` por sus enlaces (o bórralos si no los usas).
+1. **Vídeos.** `python crear_video.py` genera `dist\video\TraduChat-EN.mp4` y `dist\video\TraduChat-ES.mp4` (voz de ElevenLabs con
+   la variable `ELEVENLABS_API_KEY`; animación con Remotion: la primera vez, `npm install` dentro de `video\`). Deja un informe de
+   calidad en `dist\video\qa-en.txt` / `qa-es.txt`. Súbelos a YouTube y cambia `<VIDEO_EN>` y `<VIDEO_ES>` por sus enlaces
+   (o bórralos si no los usas).
 2. Versiones de juego: el `.toc` declara 3.3.x, Classic/Forever y Retail (30300, 16001, 120105, 120107). Marca sobre todo la de WoW Forever.
 3. Logo: `assets\logo_curseforge.png` (400×400; se regenera con `python generar_iconos.py`). Galería recomendada (pestaña *Images*):
    `traduccion-al-clic`, `chat-glosa-y-T`, `plantilla-tr`, `menu-clic-derecho`, `frases-rapidas`, `minichat-opaco-junto-al-chat`,
@@ -23,7 +25,7 @@ Las capturas son reales (WoW Forever, interfaz en español).
 TraduChat translates the **real game chat** — trade, groups, raids, guild and whispers — right inside the chat window you already use.
 No extra windows, no copy-paste. Made for **WoW Forever** (also works on 3.3.5 private servers).
 
-▶ **2-minute video — install, use and customise:** <VIDEO_EN>
+▶ **3-minute video — install, use and customise:** <VIDEO_EN>
 
 ![A foreign message translated in the same chat after clicking [T]](https://raw.githubusercontent.com/rubenmaderas/TraduChat/main/assets/capturas/traduccion-al-clic.png)
 
@@ -124,7 +126,7 @@ Full manual and all commands: **[github.com/rubenmaderas/TraduChat](https://gith
 TraduChat traduce el **chat real del juego** —comercio, grupos, bandas, hermandad y susurros— dentro de la misma ventana de chat que ya usas.
 Sin ventanas extra y sin copiar y pegar. Pensado para **WoW Forever** (también funciona en servidores privados 3.3.5).
 
-▶ **Vídeo de 2 minutos — instalar, usar y personalizar:** <VIDEO_ES>
+▶ **Vídeo de 3 minutos — instalar, usar y personalizar:** <VIDEO_ES>
 
 ![Mensaje en otro idioma traducido en el mismo chat tras pulsar [T]](https://raw.githubusercontent.com/rubenmaderas/TraduChat/main/assets/capturas/traduccion-al-clic.png)
 

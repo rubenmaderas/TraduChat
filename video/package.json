@@ -1,0 +1,24 @@
+{
+  "name": "traduchat-video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Videos de presentacion de TraduChat (Remotion). Los genera ../crear_video.py",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "typecheck": "tsc -p ."
+  },
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@remotion/cli": "^4.0.553",
+    "@remotion/media": "^4.0.553",
+    "@remotion/transitions": "^4.0.553",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.553"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "typescript": "^7.1.2"
+  }
+}
