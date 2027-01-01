@@ -134,12 +134,18 @@ id SEP idioma SEP modo SEP tipo[:escena[:motor]] SEP texto
 ### 3.3b Leer en voz alta (`T_SAY`, 1.12.0)
 
 ```
-idioma SEP modo SEP canal SEP quién SEP texto
+idioma SEP modo SEP canal[:raza:sexo] SEP quién SEP texto
 ```
 
 - `modo`: `o` (leer tal cual en `idioma`) | `t` | `t:ia` | `t:normal` (la app lo traduce a `idioma` y lo lee).
 - `canal`: `whisper, party, raid, raidwarning, bg, guild, officer, say, yell, channel`; da prioridad en la cola
   (`raidwarning` y `whisper` primero). `quién` va vacío si el jugador quitó «Decir quién habla».
+- `:raza:sexo` (p. ej. `whisper:orc:f`) sale de `GetPlayerInfoByGUID(arg12)` si está encendida «Voz según la raza y
+  el sexo» (`TraduChatDB.voz.razas`, `/tc voz razas`); raza = `raceFile` en minúsculas (`scourge` es el no-muerto),
+  sexo `m`/`f`. La app cambia a la voz de ese sexo si la elegida es del otro (`VOICE_SEX`/`SEX_VOICE`; la del otro
+  sexo se descarga callada y mientras habla la elegida) y aplica `RACE_STYLE` en `scale_wav`: remuestreo del tono
+  (grave y pausado el orco o el tauren, agudo el gnomo) y eco en el no-muerto. Es un estilo propio: **nunca** se
+  usan ni imitan las voces de los actores del juego (derechos de autor y de imagen/voz).
 - El addon (`Voz.lua`, llamado desde `Tag` una vez por mensaje) solo manda lo de los canales elegidos, nunca lo
   propio, el spam, los repetidos ni lo de jugadores en «nunca», y deja como mucho 4 `T_SAY` en su cola. Los
   `T_CFG voz` van delante y sustituyen al de la misma clave que esperaba; `callar` y `on 0` tiran los `T_SAY`

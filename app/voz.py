@@ -97,6 +97,29 @@ LANG_NAMES = {"es": "española", "en": "inglesa", "pt": "portuguesa", "fr": "fra
 DEFAULTS = {"on": True, "engine": "auto", "speed": 1.0, "volume": 80, "voices": {}}
 PRIORITY = {"raidwarning": 0, "whisper": 1}
 
+# Voz por sexo de quien habla: si la voz elegida es de hombre y escribe una mujer (o al revés), se usa esta. Las que
+# no están en VOICE_SEX (como la de México) se respetan siempre.
+VOICE_SEX = {
+    "es_ES-sharvard-medium:1": "f", "es_ES-sharvard-medium:0": "m", "es_ES-davefx-medium": "m",
+    "en_US-kristin-medium": "f", "en_US-joe-medium": "m", "en_GB-alba-medium": "f",
+    "pt_BR-faber-medium": "m", "fr_FR-siwis-medium": "f", "de_DE-thorsten-medium": "m",
+}
+SEX_VOICE = {
+    "es": {"f": "es_ES-sharvard-medium:1", "m": "es_ES-sharvard-medium:0"},
+    "en": {"f": "en_US-kristin-medium", "m": "en_US-joe-medium"},
+}
+# Estilo de cada raza: tono (menos de 1, más grave y pausado; más de 1, más agudo y rápido) y si lleva eco. Es un
+# efecto sobre la voz Piper, no la voz de los actores del juego. Las razas que no están suenan tal cual.
+RACE_STYLE = {
+    "orc": (0.86, False), "magharorc": (0.86, False), "tauren": (0.82, False), "highmountaintauren": (0.82, False),
+    "dwarf": (0.9, False), "darkirondwarf": (0.9, False), "troll": (0.92, False), "zandalaritroll": (0.9, False),
+    "worgen": (0.84, False), "pandaren": (0.9, False), "kultiran": (0.92, False),
+    "scourge": (0.95, True), "undead": (0.95, True),
+    "draenei": (0.97, False), "lightforgeddraenei": (0.97, False), "bloodelf": (1.04, False),
+    "nightborne": (1.03, False), "voidelf": (1.04, True),
+    "goblin": (1.15, False), "vulpera": (1.18, False), "gnome": (1.25, False), "mechagnome": (1.22, False),
+}
+
 
 class VoiceError(Exception):
     pass
@@ -141,12 +164,16 @@ def save_settings(values, path=SETTINGS_PATH):
         return False
 
 
-def voice_for(settings, lang):
+def voice_for(settings, lang, sex=""):
     """(voz del catálogo, hablante) para un idioma, o (None, None) si no hay voz Piper para él. El hablante es None en
-    las voces de uno solo: Piper se cae si se le pide un hablante a una de ellas."""
+    las voces de uno solo: Piper se cae si se le pide un hablante a una de ellas. Con sex ("m"/"f") cambia a una voz
+    de ese sexo si la elegida es del otro."""
     choice = settings.get("voices", {}).get(lang) or DEFAULT_VOICE.get(lang)
     if not choice:
         return None, None
+    known = VOICE_SEX.get(choice)
+    if sex in ("m", "f") and known and known != sex:
+        choice = SEX_VOICE.get(lang, {}).get(sex, choice)
     voice_id, _, speaker = choice.partition(":")
     return CATALOG.get(voice_id), int(speaker) if speaker else None
 
@@ -214,12 +241,12 @@ def clean_text(text, lang="es"):
     return text
 
 
-Utterance = collections.namedtuple("Utterance", "lang translate engine kind who text")
+Utterance = collections.namedtuple("Utterance", "lang translate engine kind who text race sex", defaults=("", ""))
 
 
 def parse_say(text):
-    """idioma SEP modo SEP canal SEP quién SEP texto -> Utterance, o None. modo: o (leer tal cual en ese idioma) o
-    t[:motor] (traducirlo antes a ese idioma)."""
+    """idioma SEP modo SEP canal[:raza:sexo] SEP quién SEP texto -> Utterance, o None. modo: o (leer tal cual en ese
+    idioma) o t[:motor] (traducirlo antes a ese idioma). raza en inglés del juego ("orc"), sexo m o f."""
     parts = (text or "").split(SEP, 4)
     if len(parts) != 5:
         return None
@@ -229,7 +256,10 @@ def parse_say(text):
     mode, _, engine = mode.partition(":")
     if mode not in ("o", "t"):
         return None
-    return Utterance(lang, mode == "t", engine, kind[:20], who[:40], body)
+    kind, _, rest = kind.partition(":")
+    race, _, sex = rest.partition(":")
+    race = race.lower() if re.fullmatch(r"[A-Za-z]{1,20}", race) else ""
+    return Utterance(lang, mode == "t", engine, kind[:20], who[:40], body, race, sex if sex in ("m", "f") else "")
 
 
 # --------------------------------------------------------------------------- cola
@@ -267,24 +297,60 @@ class SpeechQueue:
 
 # --------------------------------------------------------------------------- sonido
 
-def scale_wav(src, dst, volume):
-    """Copia el WAV (PCM de 16 bits) con el volumen aplicado (0-100). Devuelve su duración en segundos."""
+def _pitch(samples, factor):
+    """Remuestrea (interpolación lineal) a la misma frecuencia: el tono sube por factor y la duración baja igual."""
+    count = int(len(samples) / factor)
+    last = len(samples) - 1
+    out = []
+    for i in range(count):
+        pos = i * factor
+        j = int(pos)
+        if j >= last:
+            out.append(samples[last])
+            break
+        a = samples[j]
+        out.append(a + (samples[j + 1] - a) * (pos - j))
+    return out
+
+
+def _echo(samples, rate):
+    """Eco corto, como de cripta."""
+    taps = ((int(0.07 * rate), 0.35), (int(0.14 * rate), 0.18))
+    out = list(samples) + [0.0] * taps[-1][0]
+    for delay, gain in taps:
+        for i, s in enumerate(samples):
+            out[i + delay] += s * gain
+    return out
+
+
+def scale_wav(src, dst, volume, race=""):
+    """Copia el WAV (PCM de 16 bits) con el volumen aplicado (0-100) y el estilo de la raza (RACE_STYLE). Devuelve su
+    duración en segundos."""
     with wave.open(src, "rb") as w:
         params = w.getparams()
         frames = w.readframes(w.getnframes())
-    if params.sampwidth == 2 and volume < 100:
+    style = RACE_STYLE.get(race)
+    nframes = params.nframes
+    if params.sampwidth == 2 and params.nchannels == 1 and (volume < 100 or style):
         samples = array.array("h", frames)
         if sys.byteorder != "little":
             samples.byteswap()
-        factor = max(0, min(100, volume)) / 100.0
-        samples = array.array("h", (int(s * factor) for s in samples))
+        data = samples
+        if style:
+            factor, echo = style
+            if factor != 1:
+                data = _pitch(data, factor)
+            if echo:
+                data = _echo(data, params.framerate)
+        gain = max(0, min(100, volume)) / 100.0
+        samples = array.array("h", (max(-32768, min(32767, int(s * gain))) for s in data))
         if sys.byteorder != "little":
             samples.byteswap()
-        frames = samples.tobytes()
+        frames, nframes = samples.tobytes(), len(samples)
     with wave.open(dst, "wb") as w:
         w.setparams(params)
         w.writeframes(frames)
-    return params.nframes / float(params.framerate or 1)
+    return nframes / float(params.framerate or 1)
 
 
 class Player:
@@ -669,10 +735,10 @@ class Speaker:
         os.makedirs(self.tmpdir, exist_ok=True)
         self.turn = (self.turn + 1) % 2
         raw = os.path.join(self.tmpdir, f"voz-{self.turn}.wav")
-        if not self.synth(text, lang, raw) or self.halt.is_set():
+        if not self.synth(text, lang, raw, item.sex) or self.halt.is_set():
             return
         loud = os.path.join(self.tmpdir, f"suena-{self.turn}.wav")
-        seconds = scale_wav(raw, loud, self.settings["volume"])
+        seconds = scale_wav(raw, loud, self.settings["volume"], item.race)
         self.player.play(loud)
         if self.halt.wait(seconds + 0.1):
             self.player.stop()
@@ -687,9 +753,14 @@ class Speaker:
             return ""
         return result.text
 
-    def synth(self, text, lang, out):
+    def synth(self, text, lang, out, sex=""):
         speed = self.settings["speed"]
-        voice, speaker = voice_for(self.settings, lang)
+        voice, speaker = voice_for(self.settings, lang, sex)
+        if voice is not None and self.settings["engine"] == "auto" and sex and not self.store.ready(voice):
+            chosen, chosen_speaker = voice_for(self.settings, lang)
+            if chosen is not None and self.store.ready(chosen):
+                self.fetch(voice, quiet=True)  # la voz del otro sexo se descarga callada; mientras, habla la elegida
+            voice, speaker = chosen, chosen_speaker
         if voice is not None and self.settings["engine"] == "auto":
             if self.store.ready(voice):
                 if self.piper.synth(text, self.store.model(voice), speaker, speed, out):
@@ -704,18 +775,19 @@ class Speaker:
             self.log(f"voz: no hay ninguna voz para «{lang}»")
         return False
 
-    def fetch(self, voice):
-        """Descarga el motor y la voz en segundo plano; mientras, se oye la voz de Windows."""
+    def fetch(self, voice, quiet=False):
+        """Descarga el motor y la voz en segundo plano; mientras, se oye la voz de Windows (o la elegida, si quiet)."""
         with self.lock:
             if voice.id in self.fetching or self.clock() - self.failed.get(voice.id, -1e9) < 600:
                 return
             self.fetching.add(voice.id)
-        threading.Thread(target=self._fetch, args=(voice,), daemon=True, name="voz-descarga").start()
+        threading.Thread(target=self._fetch, args=(voice, quiet), daemon=True, name="voz-descarga").start()
 
-    def _fetch(self, voice):
+    def _fetch(self, voice, quiet=False):
         name = LANG_NAMES.get(voice.lang, voice.lang)
-        self.notify("Descargando voz", f"Voz {name} natural ({self.store.missing_mb(voice)} MB), una sola vez. "
-                    "Mientras tanto se usa la voz de Windows.")
+        notify = (lambda *a: None) if quiet else self.notify
+        notify("Descargando voz", f"Voz {name} natural ({self.store.missing_mb(voice)} MB), una sola vez. "
+               "Mientras tanto se usa la voz de Windows.")
         self.log(f"voz: descargando {voice.id}")
         try:
             self.store.install_runtime()
@@ -723,10 +795,10 @@ class Speaker:
         except VoiceError as exc:
             self.failed[voice.id] = self.clock()
             self.log(f"voz: no se pudo descargar {voice.id}: {exc}")
-            self.notify("No se pudo descargar la voz", f"{exc}. Se sigue usando la voz de Windows.")
+            notify("No se pudo descargar la voz", f"{exc}. Se sigue usando la voz de Windows.")
         else:
             self.log(f"voz: {voice.id} lista")
-            self.notify("Voz lista", f"La voz {name} natural ya está instalada.")
+            notify("Voz lista", f"La voz {name} natural ya está instalada.")
         finally:
             with self.lock:
                 self.fetching.discard(voice.id)

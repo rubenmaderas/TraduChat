@@ -176,7 +176,7 @@ local function widget(kind)
     function w:SetBackdrop(b) self.backdrop = b end
     function w:SetBackdropColor(r, g, b, a) self.bgcolor = { r, g, b, a } end
     function w:SetBackdropBorderColor(r, g, b, a) self.bordercolor = { r, g, b, a } end
-    function w:GetStringWidth() return #(self.text or "") * 6 end
+    function w:GetStringWidth() return #(self.text or "") * (mock_char_width or 6) end
     -- 14 px por línea; un texto más ancho que el widget salta de línea (6 px por letra)
     function w:GetStringHeight()
         if not self.text or self.text == "" then return 0 end

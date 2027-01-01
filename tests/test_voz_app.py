@@ -58,6 +58,22 @@ class Text(unittest.TestCase):
         self.assertFalse(voz.parse_say(say(text="  ")))
         self.assertFalse(voz.parse_say("es" + SEP + "o"))
 
+    def test_parse_say_with_race_and_sex(self):
+        item = voz.parse_say(say(kind="whisper:Orc:f"))
+        self.assertEqual((item.kind, item.race, item.sex), ("whisper", "orc", "f"))
+        item = voz.parse_say(say(kind="party:<x>:z"))
+        self.assertEqual((item.kind, item.race, item.sex), ("party", "", ""))
+
+    def test_voice_follows_the_sex_of_who_speaks(self):
+        es = {"voices": {}}
+        self.assertEqual(voz.voice_for(es, "es", "m"), (voz.CATALOG["es_ES-sharvard-medium"], 0))
+        self.assertEqual(voz.voice_for(es, "es", "f"), (voz.CATALOG["es_ES-sharvard-medium"], 1))
+        davefx = {"voices": {"es": "es_ES-davefx-medium"}}
+        self.assertEqual(voz.voice_for(davefx, "es", "m"), (voz.CATALOG["es_ES-davefx-medium"], None))
+        self.assertEqual(voz.voice_for({"voices": {}}, "en", "m"), (voz.CATALOG["en_US-joe-medium"], None))
+        mexico = {"voices": {"es": "es_MX-claude-high"}}
+        self.assertEqual(voz.voice_for(mexico, "es", "m")[0].id, "es_MX-claude-high")
+
 
 class Queue(unittest.TestCase):
     def item(self, kind, text):
@@ -87,6 +103,19 @@ class Sound(unittest.TestCase):
                 data = w.readframes(4)
             got = [int.from_bytes(data[i:i + 2], "little", signed=True) for i in range(0, 8, 2)]
             self.assertEqual(got, [500, -500, 16383, -16384])
+
+    def test_race_style_changes_pitch_and_adds_echo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, dst = os.path.join(tmp, "a.wav"), os.path.join(tmp, "b.wav")
+            write_wav(src, samples=[(i * 37) % 2000 - 1000 for i in range(1000)], rate=1000)
+            self.assertAlmostEqual(voz.scale_wav(src, dst, 100, "gnome"), 1.0 / 1.25, places=2)
+            self.assertAlmostEqual(voz.scale_wav(src, dst, 100, "tauren"), 1.0 / 0.82, places=2)
+            self.assertAlmostEqual(voz.scale_wav(src, dst, 100, "scourge"), 1.0 / 0.95 + 0.14, places=2)
+            self.assertAlmostEqual(voz.scale_wav(src, dst, 100, "human"), 1.0)
+            write_wav(src, samples=[32767] * 400, rate=1000)
+            voz.scale_wav(src, dst, 100, "scourge")  # el eco no desborda
+            with wave.open(dst) as w:
+                self.assertEqual(max(w.readframes(w.getnframes())[1::2]), 0x7f)
 
 
 class FakeProc:
@@ -318,6 +347,28 @@ class Speakers(unittest.TestCase):
         speaker.on_config("voz", "es=en_GB-alba-medium")  # una voz inglesa no vale para español
         saved = voz.load_settings(speaker.path)
         self.assertEqual((saved["speed"], saved["volume"], saved["voices"]), (1.3, 40, {"en": "en_GB-alba-medium"}))
+
+    def test_race_and_sex_choose_voice_and_style(self):
+        speaker = self.make()
+        speaker.on_say(say(kind="say:orc:m", who=""))
+        speaker.run(once=True)
+        self.assertEqual(self.piper.calls[0][2], 0)
+        with wave.open(self.played[0]) as w:
+            self.assertEqual(w.getnframes(), int(4 / 0.86))
+
+    def test_missing_voice_of_the_other_sex_downloads_quietly_and_uses_the_chosen_one(self):
+        speaker = self.make()
+        self.store.ready = lambda voice: voice.id != "en_US-joe-medium"
+        speaker.on_say(say(lang="en", kind="say:human:m", who=""))
+        speaker.run(once=True)
+        self.assertEqual(self.piper.calls[0][1], "en_US-kristin-medium.onnx")
+        import time
+        for _ in range(100):
+            if self.store.installed and not speaker.fetching:
+                break
+            time.sleep(0.02)
+        self.assertEqual(self.store.installed, ["en_US-joe-medium"])
+        self.assertEqual(self.notes, [])
 
     def test_silence_empties_the_queue(self):
         speaker = self.make()

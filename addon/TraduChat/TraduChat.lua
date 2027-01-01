@@ -128,8 +128,8 @@ local DEFAULTS = {
     },
     windows = {},       -- posición recordada de cada ventana: nombre = { punto, punto relativo, x, y }
     mini = { w = 520, h = 280, open = false }, -- mini chat bilingüe: tamaño y si estaba abierto
-    voz = {             -- lectura en voz alta (la app habla): canales que se leen, si dice quién habla y lo último enviado a la app
-        on = false, quien = true, velocidad = 1, volumen = 80, voces = {},
+    voz = {             -- lectura en voz alta (la app habla): canales que se leen, si dice quién habla, voz por raza y lo último enviado a la app
+        on = false, quien = true, razas = true, velocidad = 1, volumen = 80, voces = {},
         canales = { whisper = true, party = true, raid = true, raidwarning = true },
     },
 }
@@ -2311,7 +2311,7 @@ local function Tag(frame, event, text, sender, ...)
     -- lectura en voz alta: una vez por mensaje (cada ventana de chat pasa por aquí), sea cual sea la política del canal
     if rec and not rec.voiced and who ~= playerName and TraduChat.VoiceHear then
         rec.voiced = true
-        pcall(TraduChat.VoiceHear, event, kind, label, who, clean, foreign, needs)
+        pcall(TraduChat.VoiceHear, event, kind, label, who, clean, foreign, needs, rec.guid)
     end
 
     local policy = Policy.Of(kind, label)

@@ -108,7 +108,8 @@ local function Place(parent, x, y, opt, ...)
     else
         opt = opt or {}
         parent.flow = parent.flow or {}
-        item = { parts = parts, w = opt.w, h = opt.h, cell = opt.cell, before = opt.before, indent = Indent(x) }
+        item = { parts = parts, w = opt.w, h = opt.h, cell = opt.cell, before = opt.before, indent = Indent(x),
+                 label = opt.label }
         parent.flow[#parent.flow + 1] = item
     end
     -- Páginas con bloques plegables: se recuerda cada grupo y su bloque para poder recolocarlos al plegar.
@@ -144,6 +145,7 @@ local function Layout(content)
             end
             w, h = w or fw, h or fh
         end
+        if item.label then w = math.max(w, 34 + (item.label:GetStringWidth() or 0)) end
         if row and item.cell and row.cell == item.cell and row.right + w <= MARGIN + COLUMN then
             item.x, item.top = row.right, row.top
             row.right, row.h = row.right + w, math.max(row.h, h)
@@ -392,13 +394,14 @@ local function Check(parent, key, text, x, y, tip, get, set, cell, cellWidth)
     local cb = CreateFrame("CheckButton", name, parent, "UICheckButtonTemplate")
     cb:SetWidth(24)
     cb:SetHeight(24)
-    Place(parent, x, y, { cell = cell, w = cell and (cellWidth or CELL) }, { cb, 0, 0 })
     local label = _G[name .. "Text"] or cb.Text or cb.text
     if not label then
         label = cb:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
     end
     label:SetText(L(text))
+    -- en compacto, dos casillas comparten fila solo si su texto cabe de verdad (con letra grande no cabe)
+    Place(parent, x, y, { cell = cell, w = cell and (cellWidth or CELL), label = cell and label }, { cb, 0, 0 })
     cb:SetScript("OnClick", function(self)
         if Api.DB() then
             set(self:GetChecked() and true or false)
@@ -2180,7 +2183,7 @@ local function BuildVoice(main)
     frame.parent = main.name
     frame:Hide()
     Opt.panel7 = frame
-    local panel = Page(frame, 500)
+    local panel = Page(frame, 530)
     local function V() return Api.DB().voz end
 
     Label(panel, "Lectura en voz alta", 16, -16, "GameFontNormalLarge")
@@ -2192,25 +2195,28 @@ local function BuildVoice(main)
     Check(panel, "voice_who", "Decir quién habla", 300, -78,
         "Antes de cada mensaje, la voz dice el nombre de quien lo escribe.",
         function() return V().quien end, function(v) Voz.SetWho(v) end, "voiceTop")
+    Check(panel, "voice_races", "Voz según la raza y el sexo", 16, -102,
+        "Un orco suena grave y un gnomo agudo; un personaje femenino, con voz de mujer. Es una voz con el estilo de cada raza, no la de los actores del juego. Solo se aplica a los mensajes de chat.",
+        function() return V().razas end, function(v) Voz.SetRaces(v) end)
 
-    Section(panel, "Qué chats se leen", 16, -116)
+    Section(panel, "Qué chats se leen", 16, -140)
     for i, ch in ipairs(Voz.channels) do
         local key = ch[1]
         local row = floor((i - 1) / 2)
-        Check(panel, "voice_" .. key, ch[2], 16 + ((i - 1) % 2) * 284, -144 - row * 24, nil,
+        Check(panel, "voice_" .. key, ch[2], 16 + ((i - 1) % 2) * 284, -168 - row * 24, nil,
             function() return V().canales[key] == true end,
             function(v) Voz.SetChannel(key, v) end, "voice" .. row)
     end
-    Label(panel, "Un canal numerado suelto: /tc voz canal comercio on", 16, -270, "GameFontHighlightSmall")
+    Label(panel, "Un canal numerado suelto: /tc voz canal comercio on", 16, -294, "GameFontHighlightSmall")
 
-    Section(panel, "Cómo suena", 16, -300)
-    Stepper(panel, "voice_speed", "Velocidad:", 16, -328, {
+    Section(panel, "Cómo suena", 16, -324)
+    Stepper(panel, "voice_speed", "Velocidad:", 16, -352, {
         min = 50, max = 200, step = 10, fmt = "%d %%",
         get = function() return Voz.Percent(V().velocidad) end,
         set = function(v) Voz.SetSpeed(v / 100) end,
         tip = "100 % es el ritmo normal; sube si quieres oír los mensajes más deprisa.",
     })
-    Stepper(panel, "voice_volume", "Volumen:", 300, -328, {
+    Stepper(panel, "voice_volume", "Volumen:", 300, -352, {
         min = 0, max = 100, step = 10, fmt = "%d %%",
         get = function() return V().volumen end,
         set = function(v) Voz.SetVolume(v) end,
@@ -2218,7 +2224,7 @@ local function BuildVoice(main)
     })
     for i, lang in ipairs({ "es", "en" }) do
         Dropdown(panel, "voice_" .. lang .. "Voice", lang == "es" and "Voz en español:" or "Voz en inglés:",
-            16, -364 - (i - 1) * 30, Voz.voices[lang],
+            16, -388 - (i - 1) * 30, Voz.voices[lang],
             "La primera vez que se usa, la app la descarga (unos 60-75 MB, una sola vez). Mientras, habla la voz de Windows.",
             {
                 labelWidth = 120, width = 200,
@@ -2227,16 +2233,16 @@ local function BuildVoice(main)
             })
     end
     local test = Button(panel, "Probar voz", 120, 24)
-    Place(panel, 16, -432, { cell = "voiceButtons", w = 128, h = 24, before = 10 }, { test, 0, 0 })
+    Place(panel, 16, -456, { cell = "voiceButtons", w = 128, h = 24, before = 10 }, { test, 0, 0 })
     local hush = Button(panel, "Callar", 90, 24)
-    Place(panel, 144, -432, { cell = "voiceButtons", w = 98, h = 24 }, { hush, 0, 0 })
+    Place(panel, 144, -456, { cell = "voiceButtons", w = 98, h = 24 }, { hush, 0, 0 })
     Opt.controls.voiceTest, Opt.controls.voiceHush = test, hush
     test:SetScript("OnClick", function() if Api.DB() then Voz.Test() end end)
     hush:SetScript("OnClick", function() if Api.DB() then Voz.Hush() end end)
     Tip(test, "Probar voz", "La app dice una frase de ejemplo con la voz y la velocidad elegidas.")
     Tip(hush, "Callar", "Corta lo que se está leyendo y vacía lo que esperaba. También tiene atajo de teclado.")
     local note = Label(panel, "Voces Piper de código abierto: suenan naturales y todo se queda en tu PC. Solo funciona con la ventana del juego visible.",
-        16, -466, "GameFontHighlightSmall")
+        16, -490, "GameFontHighlightSmall")
     Wrap(note, 548, 30)
 
     Finish(frame, main.default)

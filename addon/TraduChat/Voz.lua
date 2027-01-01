@@ -116,8 +116,17 @@ function Voz.WarnOldApp()
         .. Api.Look.Paint("accent", "|H" .. LINK .. "update:0|h[" .. L("Actualizar la app") .. "]|h"))
 end
 
+-- Raza y sexo de quien escribe ("orc", "f"), para que la app le ponga una voz acorde; "" si el juego no lo sabe.
+function Voz.Character(guid)
+    if type(guid) ~= "string" or guid == "" or type(GetPlayerInfoByGUID) ~= "function" then return "", "" end
+    local ok, _, _, _, race, sex = pcall(GetPlayerInfoByGUID, guid)
+    if not ok or type(race) ~= "string" then return "", "" end
+    return race:lower():gsub("[^%a]", ""), sex == 2 and "m" or sex == 3 and "f" or ""
+end
+
 -- Lo llama el filtro del chat una vez por mensaje. foreign: idioma detectado (nil = el tuyo); needs: hay que traducirlo.
-function Api.VoiceHear(event, kind, label, who, text, foreign, needs)
+-- El canal viaja con la raza y el sexo (canal:raza:sexo) si la voz por raza está encendida.
+function Api.VoiceHear(event, kind, label, who, text, foreign, needs, guid)
     local DB, v = Api.DB(), Settings()
     if not (DB and DB.enabled and v and v.on) then return end
     local key = Voz.Key(event, kind)
@@ -131,7 +140,12 @@ function Api.VoiceHear(event, kind, label, who, text, foreign, needs)
         lang = foreign
     end
     local name = v.quien and type(who) == "string" and who or ""
-    Api.Say(table.concat({ lang, mode, key, (name:gsub(SEP, "")), (text:gsub(SEP, " ")) }, SEP))
+    local channel = key
+    if v.razas then
+        local race, sex = Voz.Character(guid)
+        if race ~= "" or sex ~= "" then channel = key .. ":" .. race .. ":" .. sex end
+    end
+    Api.Say(table.concat({ lang, mode, channel, (name:gsub(SEP, "")), (text:gsub(SEP, " ")) }, SEP))
 end
 
 --------------------------------------------------------------------------- ajustes (comandos, panel y atajos)
@@ -169,6 +183,11 @@ end
 function Voz.SetWho(on)
     local v = Settings()
     if v then v.quien = on and true or false end
+end
+
+function Voz.SetRaces(on)
+    local v = Settings()
+    if v then v.razas = on and true or false end
 end
 
 -- Velocidad en tanto por uno (0,5 a 2); a la app va con punto decimal, sea cual sea el idioma del cliente.
@@ -219,6 +238,7 @@ local function Status()
     Api.Print((L("lectura en voz alta: %s · se leen: %s · velocidad %d %% · volumen %d %%"))
         :format(v.on and L("activada") or L("desactivada"), Voz.Summary(), Voz.Percent(v.velocidad), v.volumen))
     Api.Print(L("/tc voz on|off|probar|callar - lee en voz alta los chats elegidos (ya traducidos) | /tc voz canal <nombre> on|off | /tc voz velocidad 0.5-2 | /tc voz volumen 0-100"))
+    Api.Print(L("/tc voz razas on|off - cada personaje suena según su raza y su sexo"))
 end
 
 function Api.VoiceCommand(rest)
@@ -259,6 +279,10 @@ function Api.VoiceCommand(rest)
     elseif cmd == "quien" or cmd == "quién" or cmd == "who" then
         Voz.SetWho(Toggle(arg, v.quien))
         Api.Print(v.quien and L("la voz dice quién habla antes de cada mensaje") or L("la voz lee solo el mensaje, sin decir quién habla"))
+    elseif cmd == "razas" or cmd == "raza" or cmd == "races" or cmd == "race" then
+        Voz.SetRaces(Toggle(arg, v.razas))
+        Api.Print(v.razas and L("cada personaje suena según su raza y su sexo (un orco, grave; un gnomo, agudo)")
+            or L("todos los personajes suenan con la misma voz"))
     else
         Status()
     end

@@ -109,6 +109,24 @@ class Hearing(unittest.TestCase):
         game.say("CHAT_MSG_PARTY", "hola\x1fque tal")
         self.assertEqual(game.spoken(), [said("es", "o", "party", "", "hola que tal")])
 
+    def test_race_and_sex_of_who_speaks_travel_with_the_channel(self):
+        game = VoiceGame()
+        game.lua.execute("""GetPlayerInfoByGUID = function(guid)
+            if guid == "0x1" then return "Guerrero", "WARRIOR", "Orco", "Orc", 3 end
+            if guid == "0x2" then return "Mago", "MAGE", "No-muerto", "Scourge", 2 end
+            error("guid desconocido") end""")
+        for guid in ("0x1", "0x2", "0x9"):
+            game.line += 1
+            game.chat("CHAT_MSG_PARTY", SPANISH + guid, sender="Ana", line=game.line, guid=guid)
+        game.command("TRADUCHAT", "voz razas off")
+        game.line += 1
+        game.chat("CHAT_MSG_PARTY", SPANISH, sender="Ana", line=game.line, guid="0x1")
+        self.assertEqual(game.spoken(), [said("es", "o", "party:orc:f", "Ana", SPANISH + "0x1"),
+                                         said("es", "o", "party:scourge:m", "Ana", SPANISH + "0x2"),
+                                         said("es", "o", "party", "Ana", SPANISH + "0x9"),
+                                         said("es", "o", "party", "Ana", SPANISH)])
+        self.assertIs(game.lua.eval("TraduChatDB.voz.razas"), False)
+
     def test_a_burst_keeps_only_the_newest_four(self):
         game = VoiceGame()
         for i in range(7):
@@ -163,12 +181,15 @@ class Settings(unittest.TestCase):
         game = VoiceGame(on=False, options=True)
         game.lua.execute("""
             local c = TraduChat.Options.controls
+            TraduChat.Options.panel7.scripts.OnShow(TraduChat.Options.panel7)
             c.voice_on:Click()
             c.voice_say:Click()
             c.voice_speedPlus:Click()
-            c.voice_volumeMinus:Click()""")
+            c.voice_volumeMinus:Click()
+            c.voice_races:Click()""")
         db = game.lua.globals()["TraduChatDB"]["voz"]
         self.assertTrue(db["on"])
+        self.assertFalse(db["razas"])
         self.assertTrue(db["canales"]["say"])
         self.assertAlmostEqual(db["velocidad"], 1.1)
         self.assertEqual(db["volumen"], 70)
