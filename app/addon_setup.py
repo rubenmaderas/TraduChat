@@ -41,6 +41,22 @@ def toc_version(folder):
     return ver.parse(match.group(1)) if match else ()
 
 
+def toc_files(folder):
+    """Ficheros que carga el .toc de un addon (las líneas que no son comentarios), en minúsculas."""
+    try:
+        with open(os.path.join(folder, NAME + ".toc"), encoding="utf-8-sig") as fh:
+            return {line.strip().lower() for line in fh if line.strip() and not line.lstrip().startswith("#")}
+    except OSError:
+        return set()
+
+
+def needs_restart(folder):
+    """Tras actualizar en una carpeta de AddOns: True si el .toc nuevo trae ficheros que la copia anterior
+    (TraduChat.bak) no tenía. WoW lee la lista del .toc solo al arrancar, así que /reload no los cargaría."""
+    old = toc_files(os.path.join(folder, NAME + ".bak"))
+    return bool(old) and bool(toc_files(os.path.join(folder, NAME)) - old)
+
+
 def addons_dir(path):
     """De una carpeta de WoW (o de su Wow.exe, o ya de AddOns) a su Interface\\AddOns; None si no parece WoW."""
     if not path:

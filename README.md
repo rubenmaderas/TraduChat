@@ -167,6 +167,32 @@ El `.exe` lo genera `python construir_exe.py` (necesita `python -m pip install p
 `dist\TraduChat.exe`. Es la misma app con el intérprete dentro (unos 11 MB): no toca la memoria del juego ni inyecta
 nada. Al no estar firmado, Windows SmartScreen o el antivirus pueden avisar la primera vez.
 
+### Novedades de la 1.12.0 (los chats, en voz alta)
+
+Cambian el addon y la app (la app se actualiza sola). Esta vez **cierra y abre el juego una vez**: el addon trae un
+fichero nuevo y `/reload` no lo carga (el addon y la app lo avisan).
+
+- **Lectura en voz alta**: la app lee los chats que elijas **ya traducidos a tu idioma**, con **voces naturales que
+  funcionan sin internet** (Piper, de código abierto): nada de voz robótica y el texto no sale de tu PC para la voz.
+  Se enciende en *Interfaz > AddOns > TraduChat > Lectura en voz alta* o con `/tc voz on`.
+- De serie se leen **susurros, grupo, banda y avisos de banda**; con una casilla añades hermandad, oficiales, decir,
+  gritar, campo de batalla o los canales numerados, y con `/tc voz canal comercio on` un canal suelto.
+- **Voz de España** de serie (mujer; también hombre y México) e inglés de EE. UU. o Reino Unido. Velocidad, volumen y
+  si dice quién habla, en la misma página o en la ventana **Configurar traductor…** de la app.
+- **Cada personaje suena según su raza y su sexo**: un personaje femenino habla con voz de mujer y uno masculino con
+  voz de hombre; un orco o un tauren suenan graves y pausados, un gnomo o un goblin agudos y rápidos, y un no-muerto
+  con eco de cripta. Es un estilo propio sobre la voz natural (no las voces de los actores del juego) y solo se
+  aplica a los mensajes de chat. Se quita con la casilla **Voz según la raza y el sexo** o `/tc voz razas off`.
+- La primera vez la app descarga el motor y la voz (unos 100 MB en total, una sola vez y con su suma SHA-256
+  comprobada); mientras, habla la voz de Windows.
+- Lo que llega en otro idioma lo traduce la app antes de leerlo: **leer en voz alta nunca bloquea el teclado ni
+  espera a salir de combate**. Los mensajes repetidos, el spam y los tuyos no se leen; si llegan muchos de golpe, se
+  dicen los últimos (los avisos de banda y los susurros, antes).
+- Dos atajos nuevos (*Teclado > TraduChat*): encender o apagar la voz y **Callar**.
+- La voz necesita la ventana del juego visible, igual que el resto de la app.
+
+![Lectura en voz alta en la ventana Configurar traductor… de la app: voces, velocidad y volumen](assets/capturas/ajustes-lectura-en-voz-alta.png)
+
 ### Novedades de la 1.11.1 (la versión a la vista y se actualiza sola)
 
 Cambian el addon y la app. Si tu app es anterior a la 1.11.0, hazlo una vez a mano: clic derecho en su icono >
@@ -686,6 +712,7 @@ muestran en **una sola columna** (mismas opciones, mismo orden); en Forever sigu
 | `/tc ultimo` · `/tc anuncio` | Traduce el último mensaje en otro idioma · constructor de anuncios LFM/LFG/WTS/WTB |
 | `/tc situacion on\|off` · `/tc zona on\|off` | Perfiles por situación · pack de frases según la zona |
 | `/tc mini on\|off\|vaciar\|chat` | Mini chat bilingüe (sin argumento, lo muestra u oculta; `chat` la coloca sobre el chat) |
+| `/tc voz on\|off\|probar\|callar` · `/tc voz canal <nombre> on\|off` · `/tc voz velocidad 0.5-2` · `/tc voz volumen 0-100` · `/tc voz quien on\|off` · `/tc voz razas on\|off` | Lectura en voz alta de los chats elegidos, ya traducidos (sin argumento, el estado) |
 | `/tc formato on\|off` · `/tc formato links on\|off` | Plantillas de jerga al escribir en inglés (`Busco herrería 255` → `LF [Blacksmithing] 255 pst`) · profesiones como enlace |
 | `/tc minimap on\|off` | Botón del minimapa |
 | `/tc preview on\|off` | Vista previa antes de enviar |
@@ -796,6 +823,14 @@ python -X utf8 -m unittest tests.test_packaging
 
 Para ejecutarlas todas, fichero a fichero, y para todo lo técnico (protocolo, versiones, cómo publicar una release,
 actualizador) consulta la [guía para desarrolladores](DESARROLLO.md).
+
+## Créditos de la voz
+
+La lectura en voz alta usa [Piper](https://github.com/rhasspy/piper) (licencia MIT) y voces de
+[piper-voices](https://huggingface.co/rhasspy/piper-voices), que la app descarga la primera vez que se usan:
+`es_ES-sharvard` (CC BY 3.0, corpus [Sharvard](https://datashare.ed.ac.uk/handle/10283/574) de Aubanel, García
+Lecumberri y Cooke), `es_ES-davefx` (CC0), `es_MX-claude` (Apache 2.0), `en_US-kristin` (dominio público), `en_US-joe` (CC0),
+`en_GB-alba` (CC BY 4.0), `pt_BR-faber` (CC0), `fr_FR-siwis` (CC BY 4.0, corpus SIWIS) y `de_DE-thorsten` (CC0).
 
 ## Aviso
 

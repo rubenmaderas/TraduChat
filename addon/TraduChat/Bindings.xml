@@ -11,4 +11,10 @@
     <Binding name="TRADUCHAT_MINI">
         if TraduChat and TraduChat.ToggleMini then TraduChat.ToggleMini() end
     </Binding>
+    <Binding name="TRADUCHAT_VOICE">
+        if TraduChat and TraduChat.ToggleVoice then TraduChat.ToggleVoice() end
+    </Binding>
+    <Binding name="TRADUCHAT_HUSH">
+        if TraduChat and TraduChat.HushVoice then TraduChat.HushVoice() end
+    </Binding>
 </Bindings>

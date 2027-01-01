@@ -2,7 +2,7 @@
 ## Title: |cff33ff99TraduChat|r
 ## Notes: Translate the real in-game chat: click [T] on a message, or type /tc en <text> to write in another language. Requires the free TraduChat companion app (see the addon description).
 ## Notes-esES: Traduce el chat real del juego: pulsa [T] en un mensaje o escribe /tc en <texto> para escribir en otro idioma. Requiere la app gratuita TraduChat (mira la descripcion del addon).
-## Version: 1.11.1
+## Version: 1.12.0
 ## IconTexture: Interface\AddOns\TraduChat\Icon
 ## AddonCompartmentFunc: TraduChat_OnCompartmentClick
 ## AddonCompartmentFuncOnEnter: TraduChat_OnCompartmentEnter
@@ -16,6 +16,7 @@ Glosario.lua
 Formato.lua
 Offline.lua
 TraduChat.lua
+Voz.lua
 Ventanas.lua
 Opciones.lua
 Frases.lua

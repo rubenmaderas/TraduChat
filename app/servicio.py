@@ -87,8 +87,9 @@ class Service:
                  clipboard=injector.set_clipboard, foreground=injector.foreground_is, beep=injector.beep,
                  deadline=DEADLINE, clock=time.monotonic, sleep=time.sleep, enter=injector.press_enter,
                  log_text=True, config_path=CONFIG_PATH, open_url=webbrowser.open, prefs=None, on_update=None,
-                 on_hello=None, latest=lambda: ""):
+                 on_hello=None, latest=lambda: "", speaker=None):
         self.translator, self.get_window, self.log = translator, get_window, log
+        self.speaker = speaker  # lectura en voz alta (voz.Speaker) o None
         self.log_text = log_text  # False: en un fichero no se guarda lo que dice la gente
         self.pool = pool or ThreadPoolExecutor(3, thread_name_prefix="traduccion")
         self.typer, self.clipboard, self.foreground, self.beep = typer, clipboard, foreground, beep
@@ -106,6 +107,10 @@ class Service:
             return
         if packet.type == bridge.T_CFG:
             self.on_config(packet.text)
+            return
+        if packet.type == bridge.T_SAY:
+            if self.speaker is not None:
+                self.speaker.on_say(packet.text)
             return
         if packet.type != bridge.T_TRANS:
             return
@@ -150,6 +155,8 @@ class Service:
             self.prefs.del_term(args[0])
         elif cmd == "update" and self.on_update:
             self.pool.submit(self.on_update)
+        elif cmd == "voz" and args and self.speaker is not None:
+            self.speaker.on_config(args[0], args[1] if len(args) > 1 else "")
 
     def save_key(self, service, raw):
         """Guarda una clave de IA y activa ese servicio. La clave nunca se escribe en el registro."""
@@ -359,7 +366,7 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
-def run_tray(reader, log, maintenance=None):
+def run_tray(reader, log, maintenance=None, speaker=None):
     """Icono junto al reloj con el bucle de mensajes en este hilo y el puente en otro. False si no hay icono."""
     def quit_app():
         reader.stop()
@@ -369,13 +376,21 @@ def run_tray(reader, log, maintenance=None):
         log(("arranque con Windows " + ("activado" if enabled else "desactivado")) if ok
             else "no se pudo cambiar el arranque con Windows")
 
+    def items():
+        extra = list(maintenance.menu()) if maintenance else []
+        if speaker is not None:
+            extra += ([None] if extra else []) + speaker.menu()
+        return extra
+
     icon = tray_icon.Tray(on_settings=open_settings, on_log=open_log, get_autostart=autostart.is_enabled,
                           set_autostart=set_autostart, on_quit=quit_app,
-                          items=maintenance.menu if maintenance else None)
+                          items=items if maintenance or speaker else None)
     icon.set_state("wait", status_text("searching"))
     if maintenance is not None:
         maintenance.notify = getattr(icon, "notify", maintenance.notify)
         maintenance.quit_app = getattr(icon, "quit", maintenance.quit_app)
+    if speaker is not None:
+        speaker.notify = getattr(icon, "notify", speaker.notify)
 
     def on_status(status, detail):
         text = status_text(status, detail)
@@ -432,16 +447,20 @@ def main(argv=None):
     reader = bridge.BridgeReader(lambda packet: None, lambda status, detail: log(status_text(status, detail)))
     care = mantenimiento.Maintenance(log, notify=lambda title, text: log(f"{title}: {text}"), translator=translator,
                                      quit_app=reader.stop)
+    import voz
+    speaker = voz.Speaker(translator, log=log, notify=lambda title, text: log(f"{title}: {text}"))
+    speaker.start()
     service = Service(translator, lambda: reader.window[0] if reader.window else None, log=log,
                       log_text=not windowless, prefs=translator.prefs, on_update=care.update,
-                      on_hello=care.on_hello, latest=lambda: care.newest)
+                      on_hello=care.on_hello, latest=lambda: care.newest, speaker=speaker)
     reader.on_packet = service.on_packet
     ConfigWatcher(translator, log=log).start()
     threading.Thread(target=care.loop, daemon=True, name="actualizaciones").start()
     threading.Thread(target=care.check_addon, daemon=True, name="addon").start()
     if windowless:
         log(f"TraduChat {ver.VERSION} en marcha")
-        if run_tray(reader, log, care):
+        if run_tray(reader, log, care, speaker):
+            speaker.close()
             return 0
         log("no se pudo crear el icono junto al reloj; sigue funcionando sin él")
     else:

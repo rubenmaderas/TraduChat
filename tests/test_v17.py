@@ -582,7 +582,7 @@ class Bindings(unittest.TestCase):
         game = live()
         api = game.lua.globals()["TraduChat"]
         calls = re.findall(r"TraduChat\.(\w+)\(", " ".join(b.text for b in self.tree.findall("Binding")))
-        self.assertEqual(sorted(calls), ["Last", "ToggleMini", "TogglePause", "TranslateTyped"])
+        self.assertEqual(sorted(calls), ["HushVoice", "Last", "ToggleMini", "TogglePause", "ToggleVoice", "TranslateTyped"])
         for fn in calls:
             self.assertIsNotNone(api[fn], fn)
 

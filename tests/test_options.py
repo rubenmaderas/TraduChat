@@ -409,9 +409,9 @@ class Formats(Panel):
     def test_modern_pages_keep_the_wide_format(self):
         self.make()
         pages, found = self.problems(580)
-        self.assertEqual(pages, 6)
+        self.assertEqual(pages, 7)
         self.assertEqual(found, [])
-        for panel in ("panel", "panel2", "panel3", "panel4", "panel5", "panel6"):
+        for panel in ("panel", "panel2", "panel3", "panel4", "panel5", "panel6", "panel7"):
             self.assertEqual(self.opt[panel]["traduchatContent"]["w"], 580)
 
     def test_look_sections_fold_and_never_overlap(self):
@@ -450,15 +450,37 @@ class Formats(Panel):
 
     def test_335_pages_are_one_narrow_column_that_fits_the_panel(self):
         self.make(legacy=True)
-        for panel in ("panel", "panel2", "panel3", "panel4", "panel5", "panel6"):
+        for panel in ("panel", "panel2", "panel3", "panel4", "panel5", "panel6", "panel7"):
             self.assertEqual(self.opt[panel]["traduchatContent"]["w"], 372, panel)
         pages, found = self.problems(372)
-        self.assertEqual(pages, 6)
+        self.assertEqual(pages, 7)
         self.assertEqual(found, [])
+
+    def test_335_check_labels_never_run_into_the_next_check(self):
+        # con letra grande (9 px por letra) dos casillas de una fila ya no caben: la segunda baja
+        self.game = Game(stream=False, options=True, legacy=True, pre="mock_char_width = 9")
+        found = self.game.lua.eval("""function()
+            local labels, out = {}, {}
+            for name, w in pairs(_G) do
+                if type(name) == "string" and name:sub(-4) == "Text" and type(_G[name:sub(1, -5)]) == "table" then
+                    labels[_G[name:sub(1, -5)]] = w
+                end
+            end
+            for ka, a in pairs(TraduChat.Options.controls) do
+                for kb, b in pairs(TraduChat.Options.controls) do
+                    if labels[a] and a ~= b and a.rel == b.rel and a.y == b.y and b.x > a.x
+                        and a.x + 26 + labels[a]:GetStringWidth() > b.x then
+                        out[#out + 1] = ka .. " pisa " .. kb
+                    end
+                end
+            end
+            return out
+        end""")()
+        self.assertEqual([str(v) for v in found.values()], [])
 
     def test_335_pages_are_as_tall_as_their_content(self):
         self.make(legacy=True)
-        for panel in ("panel", "panel2", "panel3", "panel4", "panel5", "panel6"):
+        for panel in ("panel", "panel2", "panel3", "panel4", "panel5", "panel6", "panel7"):
             content = self.opt[panel]["traduchatContent"]
             self.assertGreater(content["h"], 400, panel)
             self.assertIsNone(content["flow"], panel)

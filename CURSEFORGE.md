@@ -78,6 +78,7 @@ The AI knows **where** each message was said (trade, dungeon, raid, battleground
 - **Three line styles** — classic, compact or detailed (with the original below).
 - **Where it shows** — in the same message, on a new line, replacing it, in its own tab, or as a tooltip (`/tc ver`).
 - **Bilingual mini chat** — the last 50 translations side by side; click a row to copy it.
+- **Chats read aloud (new)** — whispers, party, raid and raid warnings read to you **already translated**, with natural offline voices (Spanish from Spain or English). `/tc voice on`.
 - **Quick phrases and phrase bar** — packs for dungeons, raids, PvP, trade and guild, already translated. One click sends them. Edit any phrase.
 - **Conversation mode** — the chat box opens with the right language ready for each channel.
 - **Right-click a name → TraduChat** — translate, answer or set per-player rules.
@@ -179,6 +180,7 @@ es un portal de mago y `need 1 lock` un brujo, no un candado.
 - **Tres estilos de línea** — clásico, compacto o detallado (con el original debajo).
 - **Dónde se ve** — en el mismo mensaje, en una línea nueva, sustituyéndolo, en su propia pestaña o como ayuda emergente (`/tc ver`).
 - **Mini chat bilingüe** — las 50 últimas traducciones lado a lado; clic en una fila para copiarla.
+- **Chats en voz alta (nuevo)** — susurros, grupo, banda y avisos de banda leídos **ya traducidos**, con voces naturales que funcionan sin internet (español de España o inglés). `/tc voz on`.
 - **Frases rápidas y barra de frases** — packs de mazmorra, banda, JcJ, comercio y hermandad ya traducidos. Un clic y se envían. Puedes editarlas.
 - **Modo conversación** — la caja del chat se abre con el idioma correcto para cada canal.
 - **Clic derecho en un nombre → TraduChat** — traducir, responder o poner reglas por jugador.

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 COLS, MAXROWS, PREAMBLE, HEADER_CELLS = 48, 9, 8, 8
 MAX_CELL = 16
 GRAB_W, GRAB_H = COLS * MAX_CELL, MAXROWS * MAX_CELL + 4
-T_CHAT, T_CFG, T_TRANS, T_ENTER = 0, 1, 2, 3
+T_CHAT, T_CFG, T_TRANS, T_ENTER, T_SAY = 0, 1, 2, 3, 4
 SEP = "\x1f"
 
 

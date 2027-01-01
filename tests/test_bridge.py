@@ -35,6 +35,8 @@ with open(os.path.join(ROOT, "addon", "TraduChat", "Asistente.lua"), encoding="u
     WIZARD = fh.read()
 with open(os.path.join(ROOT, "addon", "TraduChat", "Ventanas.lua"), encoding="utf-8") as fh:
     WINDOWS = fh.read()
+with open(os.path.join(ROOT, "addon", "TraduChat", "Voz.lua"), encoding="utf-8") as fh:
+    VOICE = fh.read()
 
 # Lo que el cliente ofrece para registrar el panel: Settings (moderno) o InterfaceOptions (3.3.5).
 OPTIONS_MOCK = r"""
@@ -174,7 +176,7 @@ local function widget(kind)
     function w:SetBackdrop(b) self.backdrop = b end
     function w:SetBackdropColor(r, g, b, a) self.bgcolor = { r, g, b, a } end
     function w:SetBackdropBorderColor(r, g, b, a) self.bordercolor = { r, g, b, a } end
-    function w:GetStringWidth() return #(self.text or "") * 6 end
+    function w:GetStringWidth() return #(self.text or "") * (mock_char_width or 6) end
     -- 14 px por línea; un texto más ancho que el widget salta de línea (6 px por letra)
     function w:GetStringHeight()
         if not self.text or self.text == "" then return 0 end
@@ -376,7 +378,8 @@ end
 
 class Game:
     def __init__(self, ui_height=948.148, phys_h=1440, legacy=False, cell=None, stream=True, saved=None, options=False,
-                 locale="esES", char_saved=None, pre=None, toc=30300, offline=False, collapse="off", hello=False):
+                 locale="esES", char_saved=None, pre=None, toc=30300, offline=False, collapse="off", hello=False,
+                 voice=True):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         g = self.lua.globals()
         g["mock_ui_height"], g["mock_phys_h"], g["mock_legacy"], g["mock_lenient"] = ui_height, phys_h, legacy, options
@@ -391,6 +394,8 @@ class Game:
         self.lua.execute(FORMAT)
         self.lua.execute(OFFLINE)
         self.lua.execute(ADDON)
+        if voice:
+            self.lua.execute(VOICE)
         self.lua.execute(WINDOWS)
         self.lua.execute(MINIMAP)
         if options:

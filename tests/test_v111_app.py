@@ -105,10 +105,10 @@ class PreferencesTest(Temp):
 
 
 class AddonSetup(Temp):
-    def make_addon(self, folder, ver):
+    def make_addon(self, folder, ver, files=()):
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, "TraduChat.toc"), "w", encoding="utf-8") as fh:
-            fh.write(f"## Title: TraduChat\n## Version: {ver}\n")
+            fh.write(f"## Title: TraduChat\n## Version: {ver}\n\n" + "".join(f"{name}\n" for name in files))
         return folder
 
     def setUp(self):
@@ -146,6 +146,16 @@ class AddonSetup(Temp):
 
     def test_the_real_addon_is_bundled_with_the_app_version(self):
         self.assertEqual(addon_setup.toc_version(addon_setup.bundled_addon()), version.parse(version.VERSION))
+
+    def test_an_update_that_adds_files_to_the_toc_needs_a_game_restart_not_a_reload(self):
+        installed = os.path.join(self.addons, "TraduChat")
+        self.make_addon(installed, "1.10.1", ["TraduChat.lua"])
+        self.make_addon(self.bundled, "1.11.0", ["TraduChat.lua"])
+        addon_setup.sync([self.addons], self.bundled, lambda f: False, {}, log=lambda m: None)
+        self.assertFalse(addon_setup.needs_restart(self.addons))
+        self.make_addon(self.bundled, "1.12.0", ["TraduChat.lua", "Voz.lua"])
+        addon_setup.sync([self.addons], self.bundled, lambda f: False, {}, log=lambda m: None)
+        self.assertTrue(addon_setup.needs_restart(self.addons))
 
 
 class Updater(Temp):

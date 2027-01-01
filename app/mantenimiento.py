@@ -64,8 +64,12 @@ class Maintenance:
         ok = [folder for folder, what in results if what in ("instalado", "actualizado")]
         bad = [what for _, what in results if what not in ("instalado", "actualizado")]
         if ok:
-            self.notify("Addon TraduChat listo", "Addon instalado o actualizado. En el juego escribe /reload "
-                        "(o reinícialo) para cargarlo.")
+            if any(addon_setup.needs_restart(folder) for folder in ok):
+                self.notify("Addon TraduChat listo", "Addon actualizado con funciones nuevas. Cierra y vuelve a abrir "
+                            "el juego para cargarlo (esta vez /reload no basta).")
+            else:
+                self.notify("Addon TraduChat listo", "Addon instalado o actualizado. En el juego escribe /reload "
+                            "(o reinícialo) para cargarlo.")
         if bad:
             self.notify("No se pudo instalar el addon", bad[0][:240])
         if manual and not results:
